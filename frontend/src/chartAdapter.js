@@ -5,11 +5,12 @@ import {
   HistogramSeries,
   LineSeries,
   createChart,
+  createSeriesMarkers,
 } from 'lightweight-charts'
 
-const UP_COLOR = '#2dd4bf'
-const DOWN_COLOR = '#fb7185'
-const INDICATOR_COLORS = ['#fbbf24', '#60a5fa', '#c084fc', '#f472b6', '#a3e635']
+const UP_COLOR = '#089981'
+const DOWN_COLOR = '#f23645'
+const INDICATOR_COLORS = ['#2962ff', '#9c27b0', '#e58900', '#00897b', '#e75480']
 
 export function toChartTime(timestamp) {
   const milliseconds = Date.parse(timestamp)
@@ -21,53 +22,50 @@ export function toChartTime(timestamp) {
   return Math.floor(milliseconds / 1000)
 }
 
-function formatChartTime(time) {
-  return new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone: 'UTC',
-  }).format(new Date(time * 1000))
+export function formatChartTime(time) {
+  const date = new Date(typeof time === 'number' ? time * 1000 : `${time.year}-${String(time.month).padStart(2,'0')}-${String(time.day).padStart(2,'0')}T00:00:00Z`)
+  const pad = (value) => String(value).padStart(2, '0')
+  return `${pad(date.getUTCMonth()+1)}/${pad(date.getUTCDate())}/${date.getUTCFullYear()} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`
 }
 
-export function createCandleChart(container, candles, onInspect) {
+export function createCandleChart(container, candles, onInspect, onLoadOlder = () => {}) {
   const chart = createChart(container, {
     autoSize: true,
     height: 500,
     layout: {
       attributionLogo: true,
-      background: { type: ColorType.Solid, color: '#111827' },
-      textColor: '#94a3b8',
+      background: { type: ColorType.Solid, color: '#ffffff' },
+      textColor: '#616a79',
       panes: {
-        separatorColor: '#263348',
-        separatorHoverColor: '#334155',
+        separatorColor: '#e3e7ec',
+        separatorHoverColor: '#cbd2da',
       },
     },
     grid: {
-      vertLines: { color: '#1e293b' },
-      horzLines: { color: '#1e293b' },
+      vertLines: { color: '#edf0f3' },
+      horzLines: { color: '#edf0f3' },
     },
     crosshair: {
       mode: CrosshairMode.Normal,
-      vertLine: { color: '#64748b', labelBackgroundColor: '#334155' },
-      horzLine: { color: '#64748b', labelBackgroundColor: '#334155' },
+      vertLine: { color: '#959da9', labelBackgroundColor: '#596579' },
+      horzLine: { color: '#959da9', labelBackgroundColor: '#596579' },
     },
     localization: {
       timeFormatter: formatChartTime,
     },
     rightPriceScale: {
-      borderColor: '#334155',
-      scaleMargins: { top: 0.08, bottom: 0.32 },
+      borderColor: '#e1e5ea',
+      scaleMargins: { top: 0.07, bottom: 0.31 },
     },
     timeScale: {
-      borderColor: '#334155',
+      tickMarkFormatter: formatChartTime,
+      tickMarkMaxCharacterLength: 16,
+      borderColor: '#e1e5ea',
       timeVisible: true,
       secondsVisible: false,
       rightOffset: 1,
-      barSpacing: 72,
-      minBarSpacing: 18,
+      barSpacing: 36,
+      minBarSpacing: 5,
     },
   })
 
@@ -102,6 +100,30 @@ export function createCandleChart(container, candles, onInspect) {
   let indicatorSeries = []
   let indicatorInstances = []
   let isCapturing = false
+  let strategyMarkers = []
+  let strategyMarkerKey = '[]'
+  const markerPlugin = createSeriesMarkers(candleSeries, [])
+  const applyStrategyMarkers = () => {
+    const visible = new Set(candleSeries.data().map((point) => point.time))
+    markerPlugin.setMarkers(strategyMarkers.filter((item) => visible.has(item.time)))
+  }
+
+  const handleChartWheel = (event) => {
+    if (!event.shiftKey || event.ctrlKey || event.metaKey) return
+    // Capture Shift+wheel before the library interprets it as a zoom gesture.
+    event.preventDefault()
+    event.stopPropagation()
+    if (isCapturing) return
+    const timeScale = chart.timeScale()
+    const range = timeScale.getVisibleLogicalRange()
+    if (!range) return
+    // Some browsers translate Shift+wheel into deltaX; others retain deltaY.
+    const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
+    const pixelsPerUnit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? timeScale.width() : 1
+    const offset = delta * pixelsPerUnit / timeScale.options().barSpacing
+    timeScale.setVisibleLogicalRange({ from: range.from + offset, to: range.to + offset })
+  }
+  container.addEventListener('wheel', handleChartWheel, { capture: true, passive: false })
 
   const applyCandleData = (ordered) => {
     candleSeries.setData(
@@ -127,6 +149,7 @@ export function createCandleChart(container, candles, onInspect) {
   }
 
   const applyIndicatorData = (instances, cutoffTime = null) => {
+    const visibleTimes = new Set(candleSeries.data().map(point => point.time))
     for (const series of indicatorSeries) chart.removeSeries(series)
     indicatorSeries = instances.map((instance, index) => {
       const series = chart.addSeries(LineSeries, {
@@ -135,11 +158,12 @@ export function createCandleChart(container, candles, onInspect) {
         lineWidth: 2,
         priceLineVisible: false,
         lastValueVisible: true,
-        priceScaleId: 'indicators',
+        // Price-valued SMAs must align with candle prices, not an independent scale.
+        priceScaleId: instance.type === 'sma' ? 'right' : 'indicators',
       })
       series.setData(
         instance.values
-          .filter((point) => cutoffTime === null || toChartTime(point.timestamp) <= cutoffTime)
+          .filter((point) => visibleTimes.has(toChartTime(point.timestamp)) && (cutoffTime === null || toChartTime(point.timestamp) <= cutoffTime))
           .map((point) =>
             point.value === null
               ? { time: toChartTime(point.timestamp) }
@@ -183,9 +207,35 @@ export function createCandleChart(container, candles, onInspect) {
   }
 
   chart.subscribeCrosshairMove(handleCrosshairMove)
+  const onRange = (range) => { if (range && range.from < 5 && !isCapturing) onLoadOlder() }
+  chart.timeScale().subscribeVisibleLogicalRangeChange(onRange)
   chart.timeScale().fitContent()
 
   return {
+    setStrategyMarkers(markers) {
+      const key = JSON.stringify(markers)
+      if (key === strategyMarkerKey) return
+      strategyMarkerKey = key
+      strategyMarkers = markers.map((item) => ({
+        time: toChartTime(item.timestamp),
+        position: item.signal === 'upward' ? 'belowBar' : 'aboveBar',
+        color: item.signal === 'upward' ? UP_COLOR : DOWN_COLOR,
+        shape: item.signal === 'upward' ? 'arrowUp' : 'arrowDown',
+        text: `SMA ${item.signal}`,
+      }))
+      if (!isCapturing) applyStrategyMarkers()
+    },
+    setCandles(history, preserveView = true) {
+      const visible = preserveView === true ? chart.timeScale().getVisibleRange() : null
+      candlesByTime.clear()
+      for (const candle of history) candlesByTime.set(toChartTime(candle.timestamp), {...candle,time:toChartTime(candle.timestamp)})
+      if (isCapturing) return
+      applyCandleData([...candlesByTime.values()].sort((a,b) => a.time-b.time))
+      applyStrategyMarkers()
+      if (visible) chart.timeScale().setVisibleRange(visible)
+      else if (preserveView === 'latest') chart.timeScale().fitContent()
+      else if (!preserveView && history.length) chart.timeScale().setVisibleLogicalRange({from:-2,to:Math.min(120,history.length)})
+    },
     setIndicators(instances) {
       indicatorInstances = instances
       if (!isCapturing) applyIndicatorData(indicatorInstances)
@@ -244,9 +294,11 @@ export function createCandleChart(container, candles, onInspect) {
             },
       )
     },
-    async captureThrough(cutoffTimestamp, frozenIndicators) {
+    async captureThrough(cutoffTimestamp, frozenIndicators, snapshotCandles) {
+      const originalRange = chart.timeScale().getVisibleRange()
       const cutoffTime = toChartTime(cutoffTimestamp)
-      const frozenCandles = [...candlesByTime.values()]
+      const frozenCandles = (snapshotCandles ?? [...candlesByTime.values()])
+        .map((candle) => ({ ...candle, time: toChartTime(candle.timestamp) }))
         .filter((candle) => candle.time <= cutoffTime)
         .sort((left, right) => left.time - right.time)
       if (!frozenCandles.length || frozenCandles.at(-1).time !== cutoffTime) {
@@ -254,6 +306,8 @@ export function createCandleChart(container, candles, onInspect) {
       }
       isCapturing = true
       try {
+        // This preview pair is independent of the existing reviewed-analysis pair.
+        markerPlugin.setMarkers([])
         applyCandleData(frozenCandles)
         applyIndicatorData(frozenIndicators, cutoffTime)
         chart.timeScale().fitContent()
@@ -266,10 +320,13 @@ export function createCandleChart(container, candles, onInspect) {
         )
         applyCandleData(currentCandles)
         applyIndicatorData(indicatorInstances)
-        chart.timeScale().fitContent()
+        applyStrategyMarkers()
+        if (originalRange) chart.timeScale().setVisibleRange(originalRange)
       }
     },
     destroy() {
+      container.removeEventListener('wheel', handleChartWheel, true)
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange)
       chart.unsubscribeCrosshairMove(handleCrosshairMove)
       chart.remove()
     },

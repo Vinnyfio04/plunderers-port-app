@@ -25,6 +25,12 @@ from backend.indicators import (
     instance_with_values,
 )
 from backend.live_candles import CandleHub
+from backend.recorded_history import recorded_history
+from backend.yahoo_history import fetch_recent, persist_download, market_status
+from backend.daily_history import download as download_daily, persist as persist_daily, refresh_needed as daily_refresh_needed, oldest_page_before
+from backend.interval_history import download as download_interval, persist as persist_interval, refresh_needed as interval_refresh_needed, INTERVAL_MINUTES
+from backend.database import database_path, prepare_database, DatabaseOwner
+from backend.write_coordinator import WriteCoordinator
 from backend.market_store import DEFAULT_DATABASE, MarketRecorder
 from backend.paper_trading import PaperAccount, dollars_to_cents, execute_paper_action
 from backend.replay_session import ReplayEngine, RecordedSessionReader, parse_utc
@@ -35,11 +41,17 @@ from backend.timeframe_history import (
     load_minute_records,
 )
 from backend.voice import create_live_session, decision_summary, list_decision_summaries
+from backend.chat_agent import run_chat
+from backend.sma_engine import crossover_series
+from backend.accounting import quote_entry
+from backend.backtesting import settings as backtest_settings, run_backtest, digest as backtest_digest
+from backend.backtest_store import BacktestStore, RequestConflict, load_dataset
 
 
-DATABASE_PATH = Path(
-    os.getenv("MARKET_DATABASE", str(DEFAULT_DATABASE))
-).expanduser().resolve()
+DATABASE_PATH = database_path()
+DATABASE_PATH.parent.mkdir(parents=True,exist_ok=True)
+database_owner = DatabaseOwner(DATABASE_PATH)
+prepare_database(DATABASE_PATH)
 with MarketRecorder(DATABASE_PATH):
     pass
 paper_account = PaperAccount(
@@ -47,7 +59,16 @@ paper_account = PaperAccount(
     os.getenv("PAPER_STARTING_CASH", "10000"),
 )
 
-app = FastAPI(title="Live Market Workplace API")
+app = FastAPI(title="Plunderer's Port API")
+writer = WriteCoordinator()
+writer_loop = None
+
+
+@app.middleware('http')
+async def serialize_mutations(request, call_next):
+    if request.method in ('POST','PUT','PATCH','DELETE') and request.url.path not in ('/api/decisions','/api/voice-sessions','/api/chat','/api/strategy-signals') and not request.url.path.startswith('/api/backtests'):
+        return await writer.run(lambda:call_next(request))
+    return await call_next(request)
 candle_hub = CandleHub(database_path=DATABASE_PATH, paper_account=paper_account)
 replay_reader = RecordedSessionReader(candle_hub.database_path)
 replay_engine = ReplayEngine(candle_hub.database_path)
@@ -76,26 +97,199 @@ CANDLE_FILE = Path(
     )
 ).expanduser().resolve()
 HISTORY_SYMBOL = "AAPL"
+history_refresh_task = None
+recent_history_tasks = {}
+recent_history_attempts = {}
+daily_history_tasks = {}
+interval_history_tasks = {}
+backtest_store = BacktestStore(DATABASE_PATH)
+backtest_lock = asyncio.Lock()
+
+
+async def execute_backtest(payload, original_run=None):
+    request_id = payload.get('request_id')
+    if not isinstance(request_id, str) or not request_id.strip() or len(request_id) > 128:
+        raise HTTPException(status_code=422, detail='A backtest request_id of 1–128 characters is required.')
+    try:
+        config = backtest_settings(payload) if original_run is None else backtest_store.get(original_run)['settings']
+        request_hash = backtest_digest(dict(settings=config, original_run=original_run))
+        previous = backtest_store.existing(request_id, request_hash)
+        if previous:
+            return previous
+        if backtest_lock.locked():
+            raise HTTPException(status_code=409, detail='Another backtest is running; retry with the same request ID.')
+        async with backtest_lock:
+            if original_run is None:
+                config, dataset = await asyncio.to_thread(load_dataset, DATABASE_PATH, config)
+            else:
+                dataset = backtest_store.dataset(original_run)
+            result = await asyncio.to_thread(run_backtest, config, dataset)
+            return await writer.run(lambda: backtest_store.save(request_id, request_hash, dataset, result))
+    except RequestConflict as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail='Stored backtest not found.') from error
+    except (ValueError, TypeError) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@app.post('/api/backtests', status_code=201)
+async def create_backtest(payload: dict[str, Any] = Body(...)):
+    return await execute_backtest(payload)
+
+
+@app.post('/api/backtests/{run_id}/rerun', status_code=201)
+async def rerun_backtest(run_id: str, payload: dict[str, Any] = Body(...)):
+    return await execute_backtest(payload, run_id)
+
+
+@app.get('/api/backtests')
+def list_backtests(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0)):
+    return dict(runs=backtest_store.list(limit, offset), limit=limit, offset=offset)
+
+
+@app.get('/api/backtests/{run_id}')
+def get_backtest(run_id: str):
+    try:
+        return backtest_store.get(run_id)
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail='Stored backtest not found.') from error
+
+
+@app.get('/api/backtests/{run_id}/dataset')
+def get_backtest_dataset(run_id: str):
+    try:
+        return backtest_store.dataset(run_id)
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail='Stored backtest not found.') from error
+
+
+def request_interval_history(symbol, interval):
+    key = (symbol,interval)
+    task = interval_history_tasks.get(key)
+    if task and not task.done():
+        return task
+    if not interval_refresh_needed(DATABASE_PATH,symbol,interval):
+        return None
+    async def refresh_interval():
+        result = await asyncio.to_thread(download_interval,DATABASE_PATH,symbol,interval)
+        await writer.run(lambda:persist_interval(DATABASE_PATH,symbol,interval,result))
+    task = asyncio.create_task(refresh_interval())
+    interval_history_tasks[key] = task
+    return task
+
+
+def request_daily_history(symbol=HISTORY_SYMBOL):
+    task = daily_history_tasks.get(symbol)
+    if task and not task.done():
+        return task
+    if not daily_refresh_needed(DATABASE_PATH,symbol):
+        return None
+    async def refresh_daily():
+        result = await asyncio.to_thread(download_daily,symbol)
+        await writer.run(lambda:persist_daily(DATABASE_PATH,symbol,result))
+    task = asyncio.create_task(refresh_daily())
+    daily_history_tasks[symbol] = task
+    return task
+
+
+async def reconcile_recent_history(symbol=HISTORY_SYMBOL):
+    """Share startup/selection downloads; network waits never occupy the SQLite writer."""
+    with MarketRecorder(DATABASE_PATH) as store:
+        latest = store.connection.execute('''SELECT MAX(minute_start) FROM candles_1m
+            WHERE instrument_id=(SELECT instrument_id FROM instruments WHERE symbol=?)''',(symbol,)).fetchone()[0]
+    from datetime import timedelta
+    now = datetime.now(timezone.utc)
+    beginning = max(datetime.fromtimestamp(latest,timezone.utc)-timedelta(minutes=5),now-timedelta(days=7)+timedelta(minutes=1)) if latest else None
+    result = await asyncio.to_thread(fetch_recent,DATABASE_PATH,symbol,beginning,True)
+    if latest and now-datetime.fromtimestamp(latest,timezone.utc)>timedelta(days=7):
+        result['message'] = 'Some older minutes may be outside Yahoo minute-history retention; gaps are preserved.'
+    await writer.run(lambda:persist_download(DATABASE_PATH,symbol,result))
+
+
+def request_recent_history(symbol=HISTORY_SYMBOL):
+    task = recent_history_tasks.get(symbol)
+    if task is None or task.done():
+        task = asyncio.create_task(reconcile_recent_history(symbol))
+        recent_history_tasks[symbol] = task
+        recent_history_attempts[symbol] = asyncio.get_running_loop().time()
+    return task
+
+
+@app.on_event('startup')
+async def start_history_refresh():
+    global history_refresh_task, writer_loop
+    writer_loop = asyncio.get_running_loop()
+    # Fixtures and explicitly offline runs never contact Yahoo.
+    if (not LIVE_FEED_ENABLED or os.getenv('MARKET_CANDLE_FILE')
+            or os.getenv('MARKET_TEST_FEED', '0') == '1'):
+        return
+    await candle_hub.start(writer)
+    async def refresh():
+        previous = None
+        close_attempts = 0
+        while True:
+            state = market_status()
+            if previous is None or state['status']=='open' or previous=='open' or close_attempts:
+                request_daily_history()
+                for interval in {c.timeframe for c in candle_hub.clients.values()} & set(INTERVAL_MINUTES):
+                    request_interval_history(HISTORY_SYMBOL,interval)
+                await request_recent_history()
+                if previous=='open' and state['status']=='closed':
+                    close_attempts = 3
+                elif close_attempts:
+                    close_attempts -= 1
+            previous = state['status']
+            await asyncio.sleep(60 if state['status']=='open' or close_attempts else min(30,max(1,(datetime.fromisoformat(state['next_open'].replace('Z','+00:00'))-datetime.now(timezone.utc)).total_seconds())))
+    history_refresh_task = asyncio.create_task(refresh())
 
 
 def load_candles() -> list[dict[str, Any]]:
     return [record.candle for record in load_minute_records(CANDLE_FILE)]
 
 
-def history_result(timeframe: Timeframe, as_of: datetime | None = None) -> dict[str, Any]:
-    return aggregate_timeframe(
+def history_result(timeframe: Timeframe, as_of: datetime | None = None, limit=2000, before=None, start=None) -> dict[str, Any]:
+    if not os.getenv('MARKET_CANDLE_FILE'):
+        if candle_hub.manual_test and as_of is None:
+            as_of = candle_hub._now()
+        apply_policy = not candle_hub.manual_test and not candle_hub.test_feed
+        result = recorded_history(DATABASE_PATH, HISTORY_SYMBOL, timeframe, as_of,min(limit,2000),before,start,apply_policy=apply_policy)
+        # Indicator/snapshot warm-up is bounded by validated settings, independent of browser paging.
+        while len(result['candles'])<limit and result['next_before']:
+            cursor = result['next_before']
+            older = recorded_history(DATABASE_PATH,HISTORY_SYMBOL,timeframe,as_of,min(limit-len(result['candles']),2000),cursor,start,apply_policy=apply_policy)
+            result['candles'] = older['candles']+result['candles']
+            result['status'] = older['status']+result['status']
+            result['next_before'] = older['next_before']
+            if not older['candles'] or older['next_before']==cursor:
+                break
+        return result
+    result = aggregate_timeframe(
         load_minute_records(CANDLE_FILE),
         timeframe=timeframe,
         as_of=as_of,
     )
+    pairs = [(c,s) for c,s in zip(result['candles'],result['status'])
+        if (not before or parse_utc(c['timestamp'])<parse_utc(before))
+        and (not start or parse_utc(c['timestamp'])>=parse_utc(start))]
+    result['next_before'] = pairs[-limit][0]['timestamp'] if len(pairs)>limit else None
+    result['candles'] = [c for c,s in pairs[-limit:]]
+    result['status'] = [s for c,s in pairs[-limit:]]
+    return result
 
 
-def indicator_instances(symbol: str, timeframe: Timeframe) -> list[dict[str, Any]]:
-    result = history_result(timeframe)
-    return [
+def indicator_instances(symbol: str, timeframe: Timeframe, before=None, limit=2000) -> list[dict[str, Any]]:
+    configurations = indicator_store.list(symbol,timeframe)
+    window = max((item.settings['window'] for item in configurations),default=1)
+    result = history_result(timeframe,limit=min(12000,limit+window),before=before)
+    visible_times = {c['timestamp'] for c in result['candles'][-limit:]}
+    instances = [
         instance_with_values(instance, result["candles"], result["status"])
-        for instance in indicator_store.list(symbol, timeframe)
+        for instance in configurations
     ]
+    for item in instances:
+        item['values'] = [point for point in item['values'] if point['timestamp'] in visible_times]
+    return instances
 
 
 def paper_snapshot(symbol: str) -> dict[str, Any]:
@@ -110,16 +304,35 @@ def health() -> dict[str, str]:
     return {"status": "ok", "service": "backend"}
 
 
+@app.post('/api/market-fixture')
+async def market_fixture(payload: dict[str, Any] = Body(...)):
+    if not (PAPER_FIXTURE_ENABLED and candle_hub.manual_test and DATABASE_PATH!=DEFAULT_DATABASE):
+        raise HTTPException(status_code=404,detail='Market fixture input disabled')
+    receipt = parse_utc(payload['receipt_time'])
+    source = parse_utc(payload['source_time'])
+    message = dict(id='AAPL',time=int(source.timestamp()*1000),price=payload['price'],
+        day_volume=payload.get('volume'),test_data=True,test_data_label='TEST DATA — continuous browser fixture')
+    await candle_hub.publish_observation('AAPL',message,receipt,message['test_data_label'],broadcast=False)
+    import time
+    return {'committed_at_ms':round(time.time()*1000),'price':payload['price']}
+
+
 @app.post("/api/decision-snapshots", status_code=201)
 def create_decision_snapshot(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     try:
+        tf = str(payload.get('timeframe','1m'))
+        from datetime import timedelta
+        bound = (parse_utc(str(payload.get('cutoff','')))+timedelta(minutes={'1m':1,'5m':5,'15m':15,'1h':60,'1d':1440}[tf])).isoformat()
+        context = history_result(tf,limit=12000,before=bound)
         return decision_store.create_snapshot(
             symbol=str(payload.get("symbol", "")),
             timeframe=str(payload.get("timeframe", "")),
             cutoff=str(payload.get("cutoff", "")),
             candles=payload.get("candles"),
+            context=context,
+            fast_id=payload.get('fast_id'), slow_id=payload.get('slow_id'),
         )
-    except ValueError as error:
+    except (ValueError,KeyError) as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 
 
@@ -185,7 +398,9 @@ def create_decision(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
         if not orders_unchanged:
             reasons.append("Paper orders changed while analysis was running.")
         eligible = not reasons
-        return decision_store.save_decision(
+        # Provider calls ran outside the write queue. Persist only the result in FIFO order.
+        def save():
+            return decision_store.save_decision(
             snapshot=snapshot,
             image=image,
             provider=provider,
@@ -200,7 +415,8 @@ def create_decision(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
             final_check=final_check,
             analyst_error=analyst_error,
             reviewer_error=reviewer_error,
-        )
+            )
+        return asyncio.run_coroutine_threadsafe(writer.run(save),writer_loop).result()
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 
@@ -217,6 +433,30 @@ def decision_capture(decision_id: str) -> FileResponse:
 @app.get("/api/saved-decisions")
 def saved_decisions(symbol: str = Query(HISTORY_SYMBOL, min_length=1)) -> list[dict[str, Any]]:
     return list_decision_summaries(DATABASE_PATH, symbol.upper())
+
+
+@app.post("/api/chat")
+async def workstation_chat(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    message = str(payload.get("message", "")).strip()
+    if not message or len(message) > 2000:
+        raise HTTPException(status_code=422, detail="Enter a chat message between 1 and 2,000 characters.")
+    chart = payload.get("chart")
+    if chart is not None:
+        if not isinstance(chart, dict):
+            raise HTTPException(status_code=422, detail="Captured chart context must be an object.")
+        required = ("snapshot_id", "symbol", "timeframe", "cutoff", "image_data_url")
+        if any(not isinstance(chart.get(key), str) or not chart[key] for key in required):
+            raise HTTPException(status_code=422, detail="Captured chart context is incomplete; recapture it.")
+        if chart.get("data_mode") not in ("live", "replay"):
+            raise HTTPException(status_code=422, detail="Captured chart data mode must be live or replay.")
+    try:
+        return await run_chat(message, chart, create_decision, payload.get("conversation_id"))
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except TimeoutError as error:
+        raise HTTPException(status_code=504, detail="The assistant timed out; retry the captured-chart request.") from error
+    except Exception as error:
+        raise HTTPException(status_code=502, detail="The assistant service failed. Check the backend provider configuration and retry.") from error
 
 
 @app.post("/api/voice-sessions", status_code=201)
@@ -400,7 +640,7 @@ def replay_selections() -> dict[str, Any]:
     return {
         "mode": "Replay",
         "read_only": True,
-        "live_feed_enabled": LIVE_FEED_ENABLED,
+        "live_feed_enabled": LIVE_FEED_ENABLED or candle_hub.manual_test,
         "selections": replay_reader.selections(),
     }
 
@@ -410,18 +650,79 @@ def available_indicator_types() -> dict[str, Any]:
     return indicator_type_contracts()
 
 
+@app.post('/api/strategy-signals')
+def strategy_signals(payload: dict[str, Any] = Body(...)):
+    """Read-only preview math. Live context is verified; Replay uses its supplied prefix."""
+    try:
+        symbol = payload.get('symbol')
+        timeframe = payload.get('timeframe')
+        mode = payload.get('data_mode')
+        quantity = payload.get('quantity', 1)
+        if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:
+            raise ValueError('Strategy quantity must be a positive whole number.')
+        if symbol != HISTORY_SYMBOL or timeframe not in SUPPORTED_TIMEFRAMES or mode not in ('live', 'replay'):
+            raise ValueError('Unsupported strategy chart context.')
+        fast = indicator_store.get(int(payload['fast_id']))
+        slow = indicator_store.get(int(payload['slow_id']))
+        if any(item.symbol != symbol or item.timeframe != timeframe or item.indicator_type != 'sma' for item in (fast, slow)):
+            raise ValueError('Select two saved SMAs for this chart.')
+        if fast.settings['window'] >= slow.settings['window']:
+            raise ValueError('Fast SMA length must be smaller than slow SMA length.')
+        candles, status = payload['candles'], payload['status']
+        if not isinstance(candles, list) or not 1 <= len(candles) <= 6000 or not isinstance(status, list):
+            raise ValueError('Strategy context must contain 1–6000 candles and completion flags.')
+        visible = {item['timestamp'] for item in candles}
+        prices = {item['timestamp']: item['close'] for item in candles}
+        if len(status) > 6000 or {item['timestamp'] for item in status} != visible:
+            raise ValueError('Completion flags must match the supplied chart prefix.')
+        if any(not isinstance(item.get('interval_ended'), bool) or not isinstance(item.get('coverage_complete'), bool) for item in status):
+            raise ValueError('Chart completion and coverage flags must be explicit booleans.')
+        client_flags = {item['timestamp']: item for item in status}
+        # UTC parsing rejects malformed/naive timestamps before any history read.
+        for candle in candles:
+            parse_utc(candle['timestamp'])
+        if mode == 'live':
+            from datetime import timedelta
+            end = (parse_utc(candles[-1]['timestamp']) + timedelta(minutes={'1m':1,'5m':5,'15m':15,'1h':60,'1d':1440}[timeframe])).isoformat()
+            context = history_result(timeframe, limit=min(16000, len(candles) + slow.settings['window'] + 1), before=end)
+            known = {item['timestamp']: item for item in context['candles']}
+            if any(known.get(item['timestamp']) != item for item in candles):
+                raise HTTPException(status_code=409, detail='Chart changed before signal calculation; wait for the next chart refresh.')
+            candles, status = context['candles'], context['status']
+            # Never promote a still-forming/partial chart view ahead of its socket update.
+            status = [{**item, 'interval_ended': False}
+                      if item['timestamp'] in client_flags and not (
+                          client_flags[item['timestamp']]['interval_ended'] and client_flags[item['timestamp']]['coverage_complete'])
+                      else item for item in status]
+        first = instance_with_values(fast, candles, status)
+        second = instance_with_values(slow, candles, status)
+        points = crossover_series(first['values'], second['values'])
+        quoted = [{**point, **quote_entry(prices[point['timestamp']], quantity)} for point in points if point['timestamp'] in visible]
+        if any(point['estimated_cost_cents'] > 9007199254740991 for point in quoted):
+            raise ValueError('The requested entry estimate exceeds the browser exact-integer limit.')
+        return dict(fast_id=fast.indicator_id, slow_id=slow.indicator_id, symbol=symbol, quantity=quantity,
+                    timeframe=timeframe, data_mode=mode,
+                    points=quoted)
+    except (KeyError, TypeError, ValueError) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
 @app.get("/api/indicators")
 def list_indicators(
     symbol: str = Query(HISTORY_SYMBOL, min_length=1),
     timeframe: Timeframe = "1m",
+    before: datetime | None = None,
+    limit: int = Query(2000,ge=1,le=2000),
 ) -> dict[str, Any]:
     normalized_symbol = symbol.strip().upper()
+    if before is not None and before.tzinfo is None:
+        raise HTTPException(status_code=422,detail='before must include a timezone')
     if normalized_symbol != HISTORY_SYMBOL:
         raise HTTPException(status_code=404, detail="Unknown chart symbol")
     return {
         "symbol": normalized_symbol,
         "timeframe": timeframe,
-        "instances": indicator_instances(normalized_symbol, timeframe),
+        "instances": indicator_instances(normalized_symbol, timeframe,before.isoformat() if before else None,limit),
     }
 
 
@@ -491,10 +792,15 @@ def evaluate_indicators(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
 
 
 @app.get("/api/history")
-def history(
+async def history(
     symbol: str = Query(HISTORY_SYMBOL, min_length=1),
     timeframe: Timeframe = "1m",
     as_of: datetime | None = None,
+    limit: int = Query(2000,ge=1,le=2000),
+    before: datetime | None = None,
+    start: datetime | None = None,
+    recent: bool = False,
+    oldest: bool = False,
 ) -> dict[str, Any]:
     normalized_symbol = symbol.strip().upper()
     if normalized_symbol != HISTORY_SYMBOL:
@@ -510,9 +816,42 @@ def history(
             detail="as_of must include a timezone, preferably UTC",
         )
 
-    result = history_result(timeframe, as_of)
+    for bound in (before,start):
+        if bound is not None and bound.tzinfo is None:
+            raise HTTPException(status_code=422,detail='History bounds must include a timezone')
+    if oldest and (before is not None or start is not None or as_of is not None):
+        raise HTTPException(status_code=422,detail='oldest cannot be combined with other history bounds')
+    interval_task = None
+    if (timeframe in INTERVAL_MINUTES and recent and as_of is None and LIVE_FEED_ENABLED
+            and not os.getenv('MARKET_CANDLE_FILE') and not candle_hub.test_feed and not candle_hub.manual_test):
+        interval_task = request_interval_history(normalized_symbol,timeframe)
+    daily_task = None
+    if (timeframe=='1d' and recent and as_of is None and LIVE_FEED_ENABLED
+            and not os.getenv('MARKET_CANDLE_FILE') and not candle_hub.test_feed and not candle_hub.manual_test):
+        daily_task = request_daily_history(normalized_symbol)
+    before_value = before.isoformat() if before else None
+    if oldest:
+        if timeframe=='1d':
+            before_value = oldest_page_before(DATABASE_PATH,normalized_symbol,limit)
+        else:
+            window = recorded_history(DATABASE_PATH,normalized_symbol,timeframe,limit=5000,apply_policy=True)
+            before_value = window['candles'][limit]['timestamp'] if len(window['candles'])>limit else None
+    result = await asyncio.to_thread(history_result,timeframe,as_of,limit,before_value,start.isoformat() if start else None)
+    # Opening a company must not depend on an open exchange or a new WebSocket tick.
+    if (recent and as_of is None and before is None and start is None and LIVE_FEED_ENABLED
+            and not os.getenv('MARKET_CANDLE_FILE') and not candle_hub.test_feed and not candle_hub.manual_test):
+        elapsed = asyncio.get_running_loop().time()-recent_history_attempts.get(normalized_symbol,float('-inf'))
+        if elapsed >= 60 or (recent_history_tasks.get(normalized_symbol) and not recent_history_tasks[normalized_symbol].done()):
+            task = request_recent_history(normalized_symbol)
+        if not result['candles']:
+            result['message'] = 'Recent Yahoo history is unavailable or still loading. Retry to load the last trading session.'
     return {
         "symbol": normalized_symbol,
+        "live_feed_enabled": LIVE_FEED_ENABLED or candle_hub.manual_test,
+        "daily_download_pending":bool(daily_task and not daily_task.done()),
+        "interval_download_pending":bool(interval_task and not interval_task.done()),
+        "minute_download_pending":bool(recent_history_tasks.get(normalized_symbol) and not recent_history_tasks[normalized_symbol].done()),
+        "stream_id":candle_hub.stream_id,
         **result,
     }
 
@@ -521,7 +860,7 @@ def history(
 async def candle_stream(websocket: WebSocket) -> None:
     symbol = websocket.query_params.get("symbol", HISTORY_SYMBOL).strip().upper()
     timeframe = websocket.query_params.get("timeframe", "1m")
-    if not LIVE_FEED_ENABLED:
+    if not LIVE_FEED_ENABLED and not candle_hub.manual_test:
         await websocket.close(code=1013, reason="Live feed is disabled")
         return
     if symbol != HISTORY_SYMBOL or timeframe not in SUPPORTED_TIMEFRAMES:
@@ -593,18 +932,18 @@ async def replay_stream(websocket: WebSocket) -> None:
                 await asyncio.sleep(min(delay / speed, 1.0))
             event_price = event.get("market_price")
             if event_price is not None:
-                paper_account.process_market_observation(
+                await writer.run(lambda:paper_account.process_market_observation(
                     symbol=symbol,
                     price=event_price,
                     observation_id=event["observation_id"],
                     receipt_id=event["receipt_id"],
                     arrival_time=receipt_time,
                     source="Recorded SQLite replay",
-                )
+                ))
             for update in event["updates"]:
                 if update["completion"]["interval_ended"]:
                     completed = update["candle"]
-                    paper_account.record_completed_candle_valuation(
+                    await writer.run(lambda:paper_account.record_completed_candle_valuation(
                         event_key=(
                             f"completed-candle:{symbol}:{timeframe}:"
                             f"{completed['timestamp']}:close-cents:"
@@ -616,7 +955,7 @@ async def replay_stream(websocket: WebSocket) -> None:
                         source=f"Recorded SQLite replay · completed {timeframe} candle",
                         observation_id=event["observation_id"],
                         receipt_id=event["receipt_id"],
-                    )
+                    ))
             await websocket.send_json(event)
             previous_receipt = receipt_time
 
@@ -650,7 +989,19 @@ async def replay_stream(websocket: WebSocket) -> None:
 
 @app.on_event("shutdown")
 async def stop_candle_hub() -> None:
+    if history_refresh_task:
+        history_refresh_task.cancel()
+        try:
+            await history_refresh_task
+        except asyncio.CancelledError:
+            pass
+    await asyncio.gather(*recent_history_tasks.values(),return_exceptions=True)
+    await asyncio.gather(*daily_history_tasks.values(),return_exceptions=True)
+    await asyncio.gather(*interval_history_tasks.values(),return_exceptions=True)
     await candle_hub.close()
+    await writer.close()
     indicator_store.close()
     decision_store.close()
+    backtest_store.close()
     paper_account.close()
+    database_owner.close()

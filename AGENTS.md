@@ -7,6 +7,7 @@
 - Preserve existing student work and keep changes limited to the current task.
 - Show the proposed or completed changes for student review before making a commit. Do not commit unreviewed work.
 - Reuse the installed Python environment. Do not create or recreate a virtual environment by default.
+- The production store is `backend/data/market.db`; use the central database module and versioned migrations. Preserve the legacy recovery copy and all account/decision IDs. Use a separate `MARKET_DATABASE` for fixtures, one Uvicorn worker, and the backend-owned collector. Keep full history scans out of normal tick/chart-update paths.
 
 ## Prompts, results, and secrets
 
@@ -14,6 +15,7 @@
 - Record the prompt's observed results, including failed and passing checks, in `docs/verification.md`.
 - Keep credentials, API keys, tokens, and other secrets out of source code, prompts, logs, screenshots, and Git.
 - Use environment variables or an ignored local secrets file when credentials are eventually needed. Commit only a redacted example file.
+- Use `docs/assignment_instructions.md` as the Part 4.1 acceptance reference. Label CSV and constructed feed evidence separately from actual Yahoo observations. Do not call live streaming complete until one regular-session source message is matched to its SQLite record, backend candle, WebSocket update, and visible chart result. For unavailable-feed evidence, record upstream status separately from the browser-to-FastAPI socket and show whether cached SQLite history remains visible.
 
 ## Tool and dependency procedure
 

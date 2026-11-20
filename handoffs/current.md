@@ -1,151 +1,73 @@
-# Current project state
+# Plunderer's Port — current handoff
 
-**Updated:** November 12, 2026
+Updated November 20, 2026 (America/New_York). All seven approved SMA/simulation/backtesting implementation stages are complete locally. Feature b18bb1cb8cb3b572c69dbbda95d78f0658195f2d was committed/pushed to origin/workplace-chatbot after approval (prompt 59). The student then requested switching to main and merging it locally (prompt 60); no push of main is requested. Use Git HEAD/parents, branch tracking and the workflow run for final merge/publication/CI state. Earlier uncommitted notes describe pre-approval snapshots. No live brokerage execution is enabled. This status does not declare Part 4.1 live streaming complete.
 
-## Current capability
+## Checkout and review boundary
 
-The Vue dashboard supports live candles, recorded-session Replay, persisted named indicators, a local long-only paper account with append-only P&L history, and advisory frozen-chart analysis. A completed-candle snapshot freezes candles, volume, indicators, symbol, interval, range, cutoff, and the SQLite paper position; Vue exports a chart-only PNG and displays the retained preview and named model answers without creating an order.
+- Root: C:\Users\Owner\Desktop\School Work\5 Fall 2026\IST 402 - Vibe Coding\live-market-workplace.
+- Checkout: main for the requested merge; feature workplace-chatbot remains preserved at b18bb1c. Remote: https://github.com/Vinnyfio04/plunderers-port-app. Local main started equal to origin/main at 3c02eb9; pushing the resulting main is a separate action.
+- Prior committed base: 3866209f6d28b842db2bc56e262ae2e05f7d578c, the branding commit, predates this feature publication. Git log identifies the final feature commit. No PR or manual workflow dispatch is requested; a normal push triggers the configured workflow.
+- Preserve all existing student work, especially report.md. The final documentation leaves that file unchanged. Review its old repository link, incomplete voice sentence and implementation/evidence wording with the student before submission.
+- Use [AGENTS.md](../AGENTS.md). Review proposed/completed changes before committing; never commit unreviewed work. No new environment or dependency installation is needed.
 
-The decision route now uses separate analyst and reviewer calls against the same snapshot and PNG. It saves both named outputs and model names under one decision ID, then Python applies account and SMA strategy rules. Vue displays the reviewer verdict and supporting cash, price, shares, and crossover facts.
+## Read first
 
-Vue now has Start/Stop paper automation controls. A unique SQLite candle claim runs before automatic chart capture and review. Eligible approved actions create pending simulator orders; the next observed price transaction rechecks age, generation, cash, and shares and links the decision ID to the fill and P&L. Fixture automation uses a separate disposable database.
+- [Strategy workstation guide](../docs/strategy-workstation.md): operation, acceptance, SMA/completion semantics, order execution, accounting formulas, availability modes, results and limits.
+- [README](../README.md): tested startup/API examples and check commands.
+- [Design pipeline](../docs/design-pipeline.md): shared calculations, history/collector paths, isolated runner/storage and UI/API responsibilities.
+- [Verification](../docs/verification.md): actual commands/results, failed and passing checks, fixture provenance and remaining unrun checks. Preserve its chronological history.
+- [Part 4.1 acceptance](../docs/assignment_instructions.md): original live requirements and current evidence gap, separately from the strategy extension.
+- [Previous handoff snapshot](2026-11-19-before-final-handoff.md): preserved earlier dated context; it is not the current status.
 
-## Files created or changed
+## Implemented behavior and source entry points
 
-- `backend/main.py`: FastAPI application, health route, CSV loader, and history route.
-- `backend/yahoo_stream.py`: bounded single-ticker yfinance WebSocket subscriber and normalized output.
-- `backend/market_store.py`: SQLite schema, canonical deduplication, revision links, receipt audit trail, and inspection CLI.
-- `backend/check_market_store.py`: repeat, changed-value, and restart-persistence verification using labeled test data.
-- `backend/candle_aggregation.py`: effective-observation query consumer, one-minute OHLCV calculation, separate ended state, and CLI.
-- `backend/check_candle_aggregation.py`: normal, ended, late, correction, reset, and missing-baseline verification.
-- `backend/timeframe_history.py`: exchange-calendar session assignment, replay-aware revision selection, timeframe aggregation, and coverage metadata.
-- `backend/check_timeframe_history.py`: sample, gap, session, revision, volume-certainty, DST, and early-close verification.
-- `backend/live_candles.py`: shared Yahoo task, record-to-candle aggregation, test replay, and FastAPI WebSocket broadcasting.
-- `backend/check_live_candles.py`: stored-row, 1m/5m, next-interval, contract, and disconnect verification.
-- `backend/replay_session.py`: read-only saved-session selection and receipt-ordered in-memory reconstruction.
-- `backend/check_replay_session.py`: deterministic late-arrival, revision, repeatability, count, and empty-range checks.
-- `backend/check_replay_websocket.py`: offline FastAPI WebSocket and repeatability verification.
-- `backend/indicators.py`: indicator registry, SMA, rolling price range, validation, calculation, and SQLite instance store.
-- `backend/check_indicators.py`: labeled fixture, warm-up, independent settings, validation, and restart-persistence verification.
-- `backend/paper_trading.py`: long-only account schema, reusable execution function, idempotency, market events, pending orders, and atomic fills.
-- `backend/check_paper_account.py`: $1,000 fixture sequence, retry, rejection, hold/wait, and restart verification.
-- `backend/check_pnl_history.py`: five-state P&L, repeated-event, direct-SQLite, and restart verification.
-- `backend/decisions.py`: immutable decision snapshots, PNG validation/storage, OpenAI Decisions request construction, named-answer validation, and crossover comparison.
-- `backend/decision_provider_double.py`: local Decisions API test double that verifies and records the image and JSON parts.
-- `backend/check_decision_snapshot.py`: labeled downward-crossover snapshot fixture and SQLite assertions.
-- `backend/check_decision_review.py`: three fixed analyst/reviewer cases and persisted-result assertions.
-- `backend/check_paper_automation.py`: disposable approval, retry, next-price fill, veto, Stop, and restart check.
-- `backend/data/automation-browser-candles.csv`: labeled three-minute browser trigger fixture.
-- `backend/requirements.txt`: exact FastAPI, Uvicorn, yfinance, and exchange-calendars pins.
-- `frontend/package.json`: project scripts and direct dependencies.
-- `frontend/package-lock.json`: exact frontend dependency graph.
-- `frontend/index.html`: Vite entry document.
-- `frontend/src/chartAdapter.js`: Lightweight Charts candlestick/volume adapter and UTC time conversion.
-- `frontend/src/main.js`: chart page, history request, selector, candle details, and attribution.
-- `frontend/src/style.css`: responsive chart and inspector presentation.
-- `frontend/vite.config.js`: `/api` proxy to `127.0.0.1:8000`.
-- `prompts/02-connect-vue-fastapi.md`: task prompt and approved dependency plan.
-- `prompts/03-serve-candle-history.md`: local candle-history task prompt.
-- `prompts/04-display-candles-with-lightweight-charts.md`: chart task and approved dependency plan.
-- `prompts/05-yahoo-finance-stream.md`: Yahoo stream task and approved dependency plan.
-- `prompts/06-record-yahoo-updates-sqlite.md`: SQLite recorder task prompt.
-- `prompts/07-aggregate-observations-into-candles.md`: one-minute stored-observation aggregation prompt.
-- `prompts/08-history-timeframes.md`: exchange-session history timeframe prompt.
-- `prompts/09-live-chart-websocket.md`: live backend-to-Vue candle prompt.
-- `prompts/10-recorded-session-replay.md`: offline recorded-session Replay prompt.
-- `prompts/11-extensible-indicators.md`: extensible named-indicator task prompt.
-- `prompts/12-long-only-paper-account.md`: local long-only paper account prompt.
-- `prompts/13-paper-account-pnl-history.md`: weighted-average P&L history prompt.
-- `prompts/14-ask-about-chart.md`: frozen chart decision prompt.
-- `prompts/15-two-role-decision-review.md`: separate analyst/reviewer calls and Python final gate.
-- `prompts/16-reviewed-paper-automation.md`: reviewed decision to paper execution task prompt.
-- `README.md`: dependency details plus tested start, stop, and verification commands.
-- `docs/design-pipeline.md`: current working frontend-to-backend path.
-- `docs/verification.md`: dependency, build, HTTP, failure, recovery, browser, and shutdown results.
-- `handoffs/current.md`: this handoff.
+- November 20 (prompt 58): removed the selected O/H/L/C/Vol strip from the main chart header and its unused CSS. Raw candle values remain in Workspace's Inspect a candle. Instrument/source/status, chart, backend and trading behavior are unchanged. Updated running-UI capture: docs/evidence/workspace-layout-1795198177414/workspace_indicators.png. No dependency or backend restart required.
+- Latest layout change (prompt 57): Indicators is its own left Workspace dropdown. Candle inspection, feed status, Backtesting and attribution were moved into Workspace so the chart is the final main-column element; narrow screens place Workspace before the chart. Sidebar forms and toolbar wrapping fit 1009px/390px viewports. Focused create/update/SQLite checks, full SmokeTest and build pass; see the latest verification entry and docs/evidence/workspace-layout-1795125216872/ for the actual running UI screenshot. No backend/dependency/trading change or restart.
+- frontend/src/main.js and chartAdapter.js: workstation, bounded history/cache, saved indicators, explicit fast/slow SMA pair, whole-share entry preview, crossover arrows, assistant chat and reviewed paper workflow. The selected older candle still uses the current paper account for preview; use Backtesting for historical account state.
+- backend/sma_engine.py and indicators.py: shared trailing batch/incremental SMA and crossover; chart, preview, frozen assessment and backtester use the same definitions. Warm-up/unfinished/explicitly partial data outputs null; missing pairs break crossover comparison. Near-equality is a tie. EMA/MACD/RSI are not implemented.
+- backend/accounting.py, paper_trading.py and simulation_account.py: shared integer-cent HALF_UP fill/valuation rules, weighted-average basis and realized/unrealized P&L. Existing SQL paper ledger retains its IDs/transactions. Each SimulationAccount is separate and has no live account/database reference.
+- backend/backtesting.py: long-only SMA entry/close rules with warm-up, causal event order, next-open or later-receipt execution, fill-time cash/share rejection and no final liquidation. One pending order at a time; no extra buying while long. Historical-bar fixed-vintage assumptions are distinct from recorded 1m availability.
+- backend/backtest_store.py and main.py /api/backtests routes: bounded read-only dataset freeze, atomic saved settings/datasets/trades/decisions/equity, hashes, idempotent request IDs, list/get/dataset/rerun. No provider download/model call or paper order. Completed runs persist; in-flight runs do not resume.
+- frontend/src/BacktestPanel.js: isolated draft/result state, saved-run browsing/rerun, equity/P&L/cash/position metrics, paginated audit tables, source/vintage/hash details and limitations. Chart changes and failures cannot relabel the selected result.
+- backend/chat_agent.py: backend Agents SDK tools for rules and frozen-chart assessment; unclear requests ask for clarification. Rules alone do not assess a chart. Tool records expose returned results; ticker/time/choice/available probability and chart preview/decision share that result. Stale context is rejected. Per-conversation earlier assessments are isolated by ticker and Live/Replay mode. New chat/reload starts a separate conversation; backend restart loses the process-local memory. No trading tool.
+- scripts/check-project.mjs, smoke-test.mjs, backtest-browser-checks.mjs and .github/workflows/smoke-test.yml: repeatable core/build/browser checks, new restart/retry/pagination coverage, push/PR/manual workflow and fixture-only artifacts.
 
-## Checks performed
+## Storage and environment
 
-- Verified exact Python and frontend dependency versions.
-- Built the Vue application successfully with Vite.
-- Verified the direct backend health response: HTTP 200 and expected JSON.
-- Verified the frontend proxy response: HTTP 200 and identical JSON.
-- Stopped FastAPI and confirmed the frontend proxy returned HTTP 502.
-- Restarted FastAPI and confirmed both HTTP 200 responses recovered and matched.
-- Opened the Vue page in a browser and confirmed the expected JSON was visible.
-- Stopped both services with `Ctrl+C`.
-- Verified the supplied CSV schema and rows without adding dependencies.
-- Verified `/api/history` returned HTTP 200 and three ordered candle objects.
-- Compared all six fields in the 14:31 candle; every value matched the second CSV row.
-- Opened the live history endpoint in a browser and confirmed the JSON was visible.
-- Installed and resolved `lightweight-charts@5.2.1`; npm reported zero vulnerabilities.
-- Built the chart-enabled frontend successfully.
-- Visually confirmed separate 14:30, 14:31, and 14:32 candles with aligned volume bars.
-- Exercised the candle selector and confirmed the 14:31 close was `101` and volume was `850 shares`.
-- Confirmed the TradingView attribution logo, notice, and links were visible.
-- Installed and imported `yfinance==1.8.0`; both WebSocket clients are available and `pip check` passes.
-- Opened an AAPL Yahoo WebSocket subscription without credentials.
-- Confirmed bounded no-message behavior: connection opened, receipt unverified, and corrected command exited in 10.12 seconds for an 8-second receipt timeout.
-- Verified one constructed observation, its exact repeat, and a changed same-time payload in a disposable SQLite database.
-- Confirmed two unique observation rows, three receipt rows, repeat-safe counting, preserved receipt order, and identical records after reopening from a new backend process.
-- Confirmed the constructed 15:00 UTC candle before and after its minute boundary: `100/103/100/101`, volume 11.
-- Confirmed a late middle observation recomputes high without changing close, identifiable corrections replace only the derived value, and missing/reset cumulative volume becomes unknown.
-- Installed and verified approved `exchange-calendars==4.13.2`; `pip check` passes.
-- Confirmed the supplied five-minute candle is `100/105/99/104`, volume 3550, with 3 of 5 minutes and partial daily coverage.
-- Confirmed a 14:35 gap starts a new five-minute candle in the same session and the next trading session starts a new daily candle.
-- Confirmed all five HTTP timeframe values, replay availability, revision replacement, known-zero/unknown volume distinction, frontend build, and browser candle selection.
-- Confirmed live candle messages update the same minute, append the next minute, and use the selected backend timeframe aggregation.
-- Confirmed the browser displayed matching 1m and 5m values, daily selection, source age, forming state, and upstream-disconnected while FastAPI remained connected.
-- Received and stored one actual AAPL Yahoo message at `2026-11-12T00:55:02Z`; it had no volume and was outside regular hours, so no regular-session candle was created.
-- Built the Replay-enabled frontend successfully.
-- Verified five labeled test observations replay in receipt order, including a late high and identifiable close/volume revision.
-- Verified the final 15:00 candle is `100/103/100/102`, volume 12, in the engine, FastAPI WebSocket, and visible Vue chart.
-- Ran the same browser selection twice with identical values and an unchanged SQLite observation count of five.
-- Verified the upstream Yahoo feed is disabled/disconnected throughout Replay.
-- Verified Range 2 and Range 3 calculate 5 and 6 at the third fixture candle, persist after refresh, and remain intact after a rejected zero window.
-- Verified SMA uses the same interface and produces timestamp-aligned warm-up gaps and values.
-- Verified browser and SQLite paper-account states at $600/4 shares, $710/3 shares, and $1,025/0 shares.
-- Verified one stable request retry produced no duplicate, an empty-position sale was rejected, and exactly three fills survived backend restart.
-- Verified the five expected P&L states, single-row event reprocessing, direct SQLite agreement, the visible Vue table, and persistence across a backend restart.
-- Verified the browser froze the 14:32 UTC recorded crossover, displayed a chart-only PNG preview, and showed `wait`, `downward`, and `sufficient` from the provider test double.
-- Verified the provider received a decodable 1008x660 PNG whose SHA-256 matched SQLite and the saved capture, plus `input_text`, `input_image`, and `input_json` in one user message.
-- Verified the visual and Python crossover both reported downward, the paper order count remained zero, and unreadable-image and mismatched-snapshot requests were rejected.
-- Completed the authenticated OpenAI image check against the labeled crossover fixture. The real `gpt-6-luna` answers were `wait`, `downward`, and `sufficient`; the browser and SQLite agreed, the saved PNG hash matched, and zero paper orders persisted.
-- Verified fixed reviewer acceptance, reviewer rejection, and an unaffordable accepted buy; all three saved rows matched direct SQLite and none created an order.
-- Ran a live two-call example: the analyst answered `wait/downward/sufficient`; the reviewer rejected the proposal as unsupported. Browser and SQLite agreed on the ineligible result and zero orders.
-- Verified one approved fixed decision submitted twice produced one fill at the next $100 test price: cash $600 and four shares. Veto and Stop paths skipped execution; a claim remained deduplicated after restart.
-- In the browser, Start, a newly added completed fixture candle, two mocked model replies, pending order, next-price fill, and Stop all matched direct SQLite. Decision ID linked order, fill, and P&L.
+Production is backend/data/market.db through backend/database.py and additive versioned migrations, currently schema 5. Preserve backend/data/market-observations.sqlite3 as the legacy recovery copy. Preserve all account/decision/order IDs. Use one Uvicorn worker and the backend-owned collector/serialized writer. Fixtures require a different MARKET_DATABASE; full-history scans stay out of normal tick/chart paths.
 
-Detailed commands, initial launch failures, corrections, and observed output are in `docs/verification.md`.
+A November 19 read-only metadata query found schema 5, one paper account, zero paper orders/fills, five decision records and two backtest runs. These counts are storage evidence, not a current feed/freshness claim. November 18 migration verification compared complete protected account/decision table fingerprints before/after migration and saved backtests; all matched. No production data was changed by the final documentation task.
 
-## Outstanding questions
+Existing local environment: Python 3.13.17 at C:\Users\Owner\AppData\Local\Programs\Python\Python313\python.exe; Node 25.7.0/npm 11.10.1; OpenAI 3.52.0 and Agents 0.24.0 pinned in backend/requirements.txt. Reuse installed packages. Hosted CI selects Python 3.13/Node 24 and installs the existing manifests/lockfile in its temporary runner. Local passes do not prove hosted runtime/package resolution.
 
-- Which market-data API will supply the first feed, and is delayed or simulated data acceptable for development?
-- Which instrument should be displayed first?
-- Should the first live-history source replace the synthetic CSV entirely or fall back to it when stored coverage is incomplete?
-- The Decisions integration targets OpenAI `gpt-6-luna`. The ignored root `.env` now supplies the key to the backend process; keep it out of source, prompts, logs, and Git.
-- Should watchlists or preferences persist locally, and is authentication needed initially?
-- Git is initialized on `main`, with the GitHub repository configured as `origin`.
-- The plain `python` command remains masked by a Windows Store alias; use the explicit Python path in `README.md`.
-- An in-session Yahoo payload with volume is still needed to verify Replay against an actual captured regular-session database rather than labeled test data.
-- Real Yahoo receiver-to-SQLite persistence is verified, but an in-session message with volume is still needed for the actual stored-record-to-visible-candle comparison.
-- The offline decision fixtures set `MARKET_LIVE_FEED=0`, so `/ws/candles` intentionally closes before accepting (Uvicorn logs 403). A forced provider timeout and malformed reply still need an explicit external HTTP regression check.
-- Paper automation has been verified with fixed provider replies and disposable test observations. A real Yahoo completed candle and live OpenAI automation run remain unverified; the history polling fallback handled the offline fixture.
+From the project root, start the backend with the tested command (first identify existing listeners; do not launch a duplicate):
 
-## Next task
+~~~powershell
+& 'C:\Users\Owner\AppData\Local\Programs\Python\Python313\python.exe' -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+~~~
 
-Enable the live feed and verify one real completed Yahoo candle reaches the chart and produces at most one reviewed paper automation event with a configured provider. Keep a disposable paper account for that check.
+In another terminal:
 
-## 2026-11-12 voice feature handoff
+~~~powershell
+Set-Location frontend
+npm run dev
+~~~
 
-- Added `backend/voice.py`, `backend/check_voice_session.py`, and `prompts/17-decision-voice-conversation.md`; changed `backend/main.py`, `frontend/src/main.js`, `frontend/src/style.css`, `README.md`, and `docs/verification.md` for read-only GPT-Live voice over WebRTC. No dependency file changed and no commit was made. Existing earlier work remains in the dirty worktree.
-- The offline mocked session-contract check passed against ignored `backend/data/automation-browser-final.sqlite3`: analyst buy, reviewer accept, one fill at $100, $600 cash/four shares afterward, with decision/order/fill counts unchanged at 1/1/1. Python compilation, Vue build, the saved-decision HTTP response, and unknown-ID/invalid-offer HTTP errors passed. The in-app browser showed the saved decision and canceled a pending microphone request with the mic off.
-- A live voice exchange was not heard. The in-app browser's microphone request stayed pending, desktop Chrome control was denied, and the student cannot use a microphone now. The two spoken questions, same-session follow-up, speaker playback, established-session shutdown, and denied microphone case still need a person with a microphone and speaker. Do not report mocked output as actual spoken output.
-- Next task: run the README live voice SmokeTest with microphone hardware, compare both spoken replies and captions with the saved SQLite decision, check End releases the browser microphone, and add the actual observations to `docs/verification.md`. Stop the two local servers with Ctrl+C after that check.
+Configured URLs: dashboard http://127.0.0.1:5173/ and backend docs http://127.0.0.1:8000/docs. These are not a fresh liveness assertion. Stop services in their owning terminals. The plain command reads process environment and does not automatically load root .env. Load any existing key privately for authenticated model/voice features; never print it or put it in frontend/source/prompts/logs/screenshots. Clear fixture flags and database overrides before normal startup. No restart is required for step 7's documentation-only changes.
 
-## 2026-11-12 offline browser SmokeTest handoff
+## Latest verification and evidence
 
-- Added the canonical `node scripts/smoke-test.mjs` runner, disposable replay seed and direct SQLite state reader, prompt 18, and `.github/workflows/smoke-test.yml`. Updated Replay to emit completion changes, allowed Replay indicators to use the Python calculation, added indicator window editing and an automation order-size update control, and made Vite's backend target configurable for isolated ports. No dependency manifest or lockfile changed; no commit was made.
-- The final runner passed twice from separate fresh $1,000 accounts in real headless Chrome. It checked Replay SMA 10.5, decoded chart pixels and matching snapshot at a stubbed model boundary, visible provider-failure status, buy 4 at $100, sell 1 at $110, reviewer veto, close 3 at $105, duplicate candle, and Stop. Both runs ended at $1,025 cash, zero shares, $25 realized and $0 unrealized P&L, three fills. Successful temporary folders and processes were removed. The first failed run's screenshot/database remain ignored under `backend/data/smoke-runs/` as evidence for the one Replay completion correction.
-- The push workflow is configured but has not run on GitHub because this work is uncommitted. The student approved ephemeral CI installation of the project's existing pinned requirements and lockfile packages. Live Yahoo, authenticated image-model, and two-way voice observations are separate and not implied by this offline result.
-- Next task: review the working-tree changes, then commit and push if the student wants the push workflow to execute. Check the first GitHub Actions run and record its result in `docs/verification.md`. Repeat voice hardware verification when a microphone is available.
+November 19: node scripts/check-project.mjs passed all 11 groups in about seven minutes: pip check; eight SMA/pandas-reference, eight accounting and eight causal-backtest tests; SDK memory; seven frontend policy tests; build; full SmokeTest; strategy, chat and conversation-comparison browsers. All used existing tools and disposable stores/test providers. [Compact check report](../docs/evidence/ci-step6-local-1795105633066/local-checks.json) and [backtest observations](../docs/evidence/ci-step6-local-1795105633066/backtest-observed.json) retain actual results. A deliberately missing interpreter returned exit 1, saved a failed summary and recorded unrun checks; this is an expected failure-path test, not a remaining defect.
+
+New UI checks prove duplicate-free retry after a saved response is lost, second audit pages matching 56 decisions/58 equity events, and complete saved results/IDs surviving a real backend restart. The known backtest ends $1,040/$40 realized/two fills; existing paper regression ends $1,025/zero shares/$25 realized/three fills. Pending/rejected orders, error retention, mobile fit and delayed chart-context responses pass. Shared 1/2 SMAs give upward/13/11 in chart/preview/frozen assessment. Chat tests verify rule-only tools, wait/82% at 14:32, buy/91% at 14:33 compared to the earlier result, both times, and New chat isolation. No authenticated model call is implied.
+
+Read-only actual cached AAPL evidence: [observed values](../docs/evidence/backtest-workspace-1795104683196/observed.json) and [performance screenshot](../docs/evidence/backtest-workspace-1795104683196/saved_aapl_performance.png). November 13 SMA 5/20 yields $999.32 equity, -$0.68 total P&L and 23 fills; UI/API/saved result agree and saved-data rerun hashes match. This is cached fixed-vintage Yahoo-origin history, not original-session knowledge or a fresh live quote. Prior failed fixture checks and their corrections remain in verification.md. Existing pandas/FastAPI deprecation warnings are non-fatal.
+
+Step 7 changed documentation only. The latest application suite was reused rather than rerun; final checks cover document links/consistency, report preservation and git diff --check. See the final verification entry for their observed results.
+
+## Remaining checks and next review
+
+1. Review the complete dirty diff and student's report before deciding what to commit. Once reviewed/committed/pushed, inspect the hosted workflow and artifact upload. No hosted CI pass is claimed now; do not infer one from the old base commit's skip-ci tag or the local suite.
+2. Complete the Part 4.1 live-source chain during a bounded regular-session observation: actual Yahoo message -> observation/receipt IDs -> effective candle -> backend/WebSocket -> visible chart. Record time/source/age/completion and corresponding volume or its absence. Show real upstream failure/staleness separately from the still-connected local socket, retaining cached history. Do not substitute a download or fixture.
+3. Verify authenticated SDK chat if requested; keep that separate from the earlier successful real image-model call on synthetic candles. When working hardware is available, verify two-way voice and microphone release.
+4. Further indicators, parameter research, corporate-action/cost/executable-price models or live brokerage execution are new scope. Backtest results establish tested rules/accounting/reproducibility under stated assumptions, not future profitability. Do not enable live trades without a separately reviewed requirement.

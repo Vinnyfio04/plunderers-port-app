@@ -17,6 +17,7 @@ from urllib.request import Request, urlopen
 from uuid import uuid4
 
 from backend.indicators import IndicatorStore, instance_with_values
+from backend.sma_engine import calculate_crossover
 from backend.paper_trading import PaperAccount
 from backend.timeframe_history import CANDLE_FIELDS, SUPPORTED_TIMEFRAMES
 
@@ -99,6 +100,26 @@ QUESTIONS = [
     },
 ]
 
+MAX_ANALYSIS_CANDLES = 200
+
+
+def validate_provider_input(request_body: dict[str, Any]) -> None:
+    """Reject oversized JSON evidence locally, before spending a provider call."""
+    def count_values(value, depth=0):
+        if depth > 32:
+            raise ValueError('Analysis settings are too deeply nested; simplify the chart and recapture.')
+        children = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
+        return 1 + sum(count_values(child, depth + 1) for child in children)
+
+    for message in request_body.get('input', []):
+        for part in message.get('content', []):
+            if part.get('type') != 'input_json':
+                continue
+            data = part['data']
+            encoded = json.dumps(data, separators=(',', ':'), ensure_ascii=False, allow_nan=False).encode('utf-8')
+            if count_values(data) > 10000 or len(encoded) > 256 * 1024:
+                raise ValueError('Chart analysis exceeds the provider evidence limit. Use fewer indicators and recapture up to 200 completed candles.')
+
 REVIEW_QUESTIONS = [{
     "type": "choice",
     "name": "verdict",
@@ -152,67 +173,6 @@ def _validate_candles(candles: Any, cutoff: str) -> list[dict[str, Any]]:
     if normalized[-1]["timestamp"] != cutoff:
         raise ValueError("The chart cutoff does not match its last candle; recapture it.")
     return normalized
-
-
-def calculate_crossover(indicators: list[dict[str, Any]], cutoff: str) -> dict[str, Any]:
-    sma = sorted(
-        (item for item in indicators if item["type"] == "sma"),
-        key=lambda item: (item["settings"]["window"], item["indicator_id"]),
-    )
-    if len(sma) < 2:
-        return {
-            "signal": "none",
-            "available": False,
-            "reason": "Two SMA instances with different windows are required.",
-        }
-    fast, slow = sma[0], sma[-1]
-    if fast["settings"]["window"] == slow["settings"]["window"]:
-        return {
-            "signal": "none",
-            "available": False,
-            "reason": "The fast and slow SMA windows must differ.",
-        }
-    fast_values = {point["timestamp"]: point["value"] for point in fast["values"]}
-    slow_values = {point["timestamp"]: point["value"] for point in slow["values"]}
-    usable_times = [
-        timestamp
-        for timestamp in fast_values
-        if timestamp <= cutoff
-        and fast_values[timestamp] is not None
-        and slow_values.get(timestamp) is not None
-    ]
-    if len(usable_times) < 2:
-        return {
-            "signal": "none",
-            "available": False,
-            "reason": "The selected cutoff does not have two comparable SMA values.",
-            "fast": fast["name"],
-            "slow": slow["name"],
-        }
-    previous_time, current_time = usable_times[-2:]
-    previous_delta = fast_values[previous_time] - slow_values[previous_time]
-    current_delta = fast_values[current_time] - slow_values[current_time]
-    signal = "none"
-    if previous_delta <= 0 < current_delta:
-        signal = "upward"
-    elif previous_delta >= 0 > current_delta:
-        signal = "downward"
-    return {
-        "signal": signal,
-        "available": True,
-        "fast": fast["name"],
-        "slow": slow["name"],
-        "previous": {
-            "timestamp": previous_time,
-            "fast": fast_values[previous_time],
-            "slow": slow_values[previous_time],
-        },
-        "current": {
-            "timestamp": current_time,
-            "fast": fast_values[current_time],
-            "slow": slow_values[current_time],
-        },
-    }
 
 
 @dataclass(frozen=True)
@@ -271,6 +231,9 @@ class DecisionStore:
         timeframe: str,
         cutoff: str,
         candles: Any,
+        context: dict | None = None,
+        fast_id=None,
+        slow_id=None,
     ) -> dict[str, Any]:
         normalized_symbol = str(symbol).strip().upper()
         if not normalized_symbol:
@@ -278,12 +241,23 @@ class DecisionStore:
         if timeframe not in SUPPORTED_TIMEFRAMES:
             raise ValueError("Snapshot timeframe is unsupported.")
         normalized_candles = _validate_candles(candles, cutoff)
+        if len(normalized_candles) > MAX_ANALYSIS_CANDLES:
+            raise ValueError('Select at most 200 completed candles for chart analysis; reload and recapture.')
+        if context is not None:
+            matching = {c['timestamp']: c for c in context['candles']}
+            if any(matching.get(c['timestamp']) != c for c in normalized_candles):
+                raise ValueError('Chart candles changed or are unavailable in stored history; reload and recapture the chart.')
+            completed = {s['timestamp'] for s in context['status'] if s['interval_ended']}
+            if any(c['timestamp'] not in completed for c in normalized_candles):
+                raise ValueError('Select a completed candle, then recapture the chart.')
         status = [
             {"timestamp": candle["timestamp"], "interval_ended": True}
             for candle in normalized_candles
         ]
+        calculation_candles = [c for c in context['candles'] if c['timestamp']<=cutoff] if context else normalized_candles
+        calculation_status = context['status'] if context else status
         indicators = [
-            instance_with_values(instance, normalized_candles, status)
+            instance_with_values(instance, calculation_candles, calculation_status)
             for instance in self.indicator_store.list(normalized_symbol, timeframe)
         ]
         paper = self.paper_account.snapshot(normalized_symbol)
@@ -308,7 +282,22 @@ class DecisionStore:
                 "order_count": len(paper["orders"]),
             },
         }
-        snapshot["python_crossover"] = calculate_crossover(indicators, cutoff)
+        pair = indicators
+        if fast_id is not None or slow_id is not None:
+            try:
+                fast_id, slow_id = int(fast_id), int(slow_id)
+            except (TypeError, ValueError) as error:
+                raise ValueError('Both selected SMA IDs are required.') from error
+            fast = next((item for item in indicators if item['indicator_id'] == fast_id), None)
+            slow = next((item for item in indicators if item['indicator_id'] == slow_id), None)
+            if not fast or not slow or fast['type'] != 'sma' or slow['type'] != 'sma' or fast['settings']['window'] >= slow['settings']['window']:
+                raise ValueError('The selected SMA pair is unavailable or its fast length is not smaller than slow.')
+            pair = [fast, slow]
+            snapshot['sma_pair'] = dict(fast_id=fast['indicator_id'], slow_id=slow['indicator_id'])
+        snapshot["python_crossover"] = calculate_crossover(pair, cutoff)
+        visible = {c['timestamp'] for c in normalized_candles}
+        for item in indicators:
+            item['values'] = [point for point in item['values'] if point['timestamp'] in visible]
         created_at = utc_now()
         with self._lock, self.connection:
             self.connection.execute(
@@ -553,6 +542,7 @@ def call_decision_provider(
     api_key: str | None,
     timeout: float = 30,
 ) -> dict[str, Any]:
+    validate_provider_input(request_body)
     headers = {"Content-Type": "application/json"}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
@@ -568,7 +558,7 @@ def call_decision_provider(
     except HTTPError as error:
         detail = error.read().decode("utf-8", errors="replace")[:500]
         raise ValueError(f"Decision provider returned HTTP {error.code}: {detail}") from error
-    except (URLError, TimeoutError, json.JSONDecodeError) as error:
+    except (URLError, OSError, json.JSONDecodeError) as error:
         raise ValueError(f"Decision provider request failed: {error}") from error
 
 

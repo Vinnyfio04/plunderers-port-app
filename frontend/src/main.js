@@ -1,5 +1,9 @@
-import { createApp, h, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, createApp, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { evaluateSmaStrategy } from './smaStrategy.js'
 import { createCandleChart } from './chartAdapter.js'
+import { createHistoryCache, INITIAL_HISTORY_BARS } from './historyCache.js'
+import BacktestPanel from './BacktestPanel.js'
+import brandLogo from './assets/treasure-map.png'
 import './style.css'
 
 const DEFAULT_SYMBOL = 'AAPL'
@@ -77,7 +81,16 @@ createApp({
     const timeframe = ref('1m')
     const status = ref('Loading 1m candles…')
     const error = ref('')
-    const source = ref('Local synthetic history')
+    const source = ref('Yahoo Finance history')
+    const historyLoading = ref(false)
+    const historyMessage = ref('')
+    const historyEarliest = ref(null)
+    const historyPolicy = ref(null)
+    const historyKind = ref('recorded')
+    const marketState = ref(null)
+    const historyFetch = ref(null)
+    const liveCandleSource = ref(null)
+    const lastLiveCandleTime = ref(null)
     const feedStatus = ref('connecting')
     const feedDetail = ref('')
     const backendSocketStatus = ref('connecting')
@@ -85,12 +98,14 @@ createApp({
     const completion = ref(null)
     const candleStatusByTime = ref({})
     const replaySelections = ref([])
+    const watchlistError = ref('')
     const replayStart = ref('')
     const replayEnd = ref('')
     const replayObservationTime = ref(null)
     const replayReceiptTime = ref(null)
     const replayProgress = ref('Not started')
     const replayStoredCount = ref(null)
+    const replaySelectionLoading = ref(false)
     const indicatorTypes = ref([])
     const indicators = ref([])
     const indicatorType = ref('sma')
@@ -98,7 +113,15 @@ createApp({
     const indicatorWindow = ref('2')
     const indicatorError = ref('')
     const indicatorNotice = ref('')
+    const chartContextLoading = ref(true)
     const indicatorWindowDraft = ref({})
+    const strategyDraft = ref({ fastId: '', slowId: '', quantity: '1' })
+    const strategyConfig = ref(null)
+    const strategyError = ref('')
+    const strategySignals = ref(null)
+    let strategyTimer = null
+    let strategyAbort = null
+    let strategyGeneration = 0
     const paperAccount = ref(null)
     const paperQuantity = ref('1')
     const paperRequestId = ref(newRequestId())
@@ -111,6 +134,16 @@ createApp({
     const decisionImage = ref('')
     const decisionError = ref('')
     const decisionLoading = ref(false)
+    const chatInput = ref('')
+    const chatConversationId = ref(crypto.randomUUID())
+    const chatMessages = ref([{
+      id: 'chat-welcome',
+      role: 'assistant',
+      text: 'Ask me to explain the decision rules or assess the chart currently on screen.',
+      tools: [],
+    }])
+    const chatError = ref('')
+    const chatLoading = ref(false)
     const savedDecisions = ref([])
     const voiceDecisionId = ref('')
     const voiceStatus = ref('Idle')
@@ -139,6 +172,129 @@ createApp({
     let sourceAgeMeasuredAt = null
     let ageTimer = null
     let replayIndicatorGeneration = 0
+    let reconnectTimer = null
+    let reconnectDelay = 1000
+    let nextBefore = null
+    let olderLoading = false
+    let lastWatermark = 0
+    let followingLatest = true
+    let indicatorMutationVersion = 0
+    const historyCache = createHistoryCache()
+    let historyRetryTimer = null
+    let historyRetryDelay = 2000
+    let chatGeneration = 0
+
+    const strategyContext = () => `${mode.value}|${symbol.value}|${timeframe.value}`
+    const strategyPreview = computed(() => evaluateSmaStrategy({
+      config: strategyConfig.value?.context === strategyContext() ? strategyConfig.value : null,
+      instances: indicators.value, candles: candles.value, status: candleStatusByTime.value,
+      signals: strategySignals.value,
+      cutoff: selectedCandle.value?.timestamp, account: paperAccount.value,
+    }))
+    watch(strategyPreview, (preview) => chartAdapter?.setStrategyMarkers(preview.markers), { flush: 'post' })
+    watch([strategyConfig, candles, candleStatusByTime, indicators, mode, symbol, timeframe, chartContextLoading], () => {
+      const generation = ++strategyGeneration
+      strategySignals.value = null
+      clearTimeout(strategyTimer)
+      strategyAbort?.abort()
+      const config = strategyConfig.value
+      if (!config || config.context !== strategyContext() || !candles.value.length || chartContextLoading.value) return
+      const context = strategyContext()
+      const captured = candles.value.map((candle) => ({ ...candle }))
+      const flags = captured.map((candle) => ({ timestamp: candle.timestamp, ...candleStatusByTime.value[candle.timestamp] }))
+      strategyTimer = window.setTimeout(async () => {
+        const controller = new AbortController()
+        strategyAbort = controller
+        try {
+          const response = await fetch('/api/strategy-signals', { method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+            body: JSON.stringify({ symbol: symbol.value, timeframe: timeframe.value, data_mode: mode.value,
+              fast_id: config.fastId, slow_id: config.slowId, quantity: Number(config.quantity), candles: captured, status: flags }),
+          })
+          const payload = await response.json()
+          if (!response.ok) throw new Error(payload.detail || 'Shared signal calculation failed.')
+          if (generation !== strategyGeneration || context !== strategyContext()) return
+          const prices = new Map(captured.map((candle) => [candle.timestamp, candle.close]))
+          strategySignals.value = { ...payload, points: payload.points.map((point) => ({ ...point, price: prices.get(point.timestamp) })) }
+        } catch (failure) {
+          if (generation === strategyGeneration && !controller.signal.aborted) strategySignals.value = { error: failure.message }
+        }
+      }, 100)
+    }, { flush: 'sync' })
+    const applyStrategy = (event) => {
+      event.preventDefault()
+      const next = { ...strategyDraft.value, context: strategyContext() }
+      const preview = evaluateSmaStrategy({ config: next, instances: indicators.value,
+        candles: [], status: {}, cutoff: null, account: null })
+      // Configuration errors have no selected-pair metadata. Warm-up/account status is not a configuration error.
+      if (!preview.fast) { strategyError.value = preview.reason; return }
+      strategyConfig.value = next
+      strategyError.value = ''
+    }
+
+    const chartBarBudget = () => historyPolicy.value?.bar_budget ?? 6000
+
+    const loadEarliestHistory = async () => {
+      if (mode.value!=='live' || !historyEarliest.value || olderLoading) return
+      olderLoading = true
+      const generation = requestGeneration
+      try {
+        const query = new URLSearchParams({symbol:symbol.value,timeframe:timeframe.value,oldest:'true',limit:'2000'})
+        const response = await fetch(`/api/history?${query}`,{signal:AbortSignal.timeout(15000)})
+        if (!response.ok) throw new Error('Earliest interval history could not be loaded')
+        const page = await response.json()
+        if (generation!==requestGeneration) return
+        followingLatest = false
+        nextBefore = page.next_before
+        candles.value = page.candles
+        candleStatusByTime.value = Object.fromEntries(page.status.map(s=>[s.timestamp,s]))
+        selectedCandle.value = page.candles[0] ?? null
+        chartAdapter?.setCandles(page.candles,false)
+        status.value = `${page.candles.length} ${timeframe.value} candles · earliest available ${page.history_earliest?.slice(0,10) ?? 'unknown'} · UTC`
+        if (page.candles.length) {
+          const before = new Date(Date.parse(page.candles.at(-1).timestamp)+1000).toISOString()
+          const response = await fetch(`/api/indicators?${new URLSearchParams({symbol:symbol.value,timeframe:timeframe.value,before})}`)
+          if (!response.ok) throw new Error('Historical indicator values could not be loaded')
+          const payload = await response.json()
+          if (generation===requestGeneration) { indicators.value=payload.instances; chartAdapter?.setIndicators(indicators.value) }
+        }
+      } catch (failure) { if(generation===requestGeneration) error.value=failure.message }
+      finally { olderLoading = false }
+    }
+
+    const loadOlder = async () => {
+      if (mode.value !== 'live' || !nextBefore || olderLoading) return
+      olderLoading = true
+      const generation = requestGeneration
+      try {
+        const before = nextBefore
+        const query = new URLSearchParams({symbol:symbol.value,timeframe:timeframe.value,before,limit:'2000'})
+        const response = await fetch(`/api/history?${query}`)
+        if (!response.ok) throw new Error('Earlier history could not be loaded')
+        const page = await response.json()
+        if (generation !== requestGeneration) return
+        nextBefore = page.next_before
+        const merged = new Map([...page.candles,...candles.value].map((c) => [c.timestamp,c]))
+        const ordered = [...merged.values()].sort((a,b) => a.timestamp.localeCompare(b.timestamp))
+        followingLatest = ordered.length <= chartBarBudget()
+        candles.value = ordered.slice(0,chartBarBudget())
+        candleStatusByTime.value = {...Object.fromEntries(page.status.map((s) => [s.timestamp,s])),...candleStatusByTime.value}
+        chartAdapter?.setCandles(candles.value)
+        const indicatorResponse = await fetch(`/api/indicators?${query}`)
+        if (indicatorResponse.ok && generation === requestGeneration) {
+          const previous = (await indicatorResponse.json()).instances
+          const times = new Set(candles.value.map((c) => c.timestamp))
+          indicators.value = indicators.value.map((item) => {
+            const older = previous.find((p) => p.indicator_id === item.indicator_id)
+            const values = new Map([...(older?.values ?? []),...item.values].map((point) => [point.timestamp,point]))
+            return {...item,values:[...values.values()].filter((p) => times.has(p.timestamp)).sort((a,b) => a.timestamp.localeCompare(b.timestamp))}
+          })
+          chartAdapter?.setIndicators(indicators.value)
+        }
+      } catch (failure) { error.value = failure.message }
+      finally { olderLoading = false }
+    }
 
     const selectCandle = (timestamp) => {
       selectedCandle.value =
@@ -151,13 +307,18 @@ createApp({
         candleStatus.map((item) => [item.timestamp, item]),
       )
       selectedCandle.value = history.length ? history[history.length - 1] : null
-      chartAdapter?.destroy()
+      if (chartAdapter) {
+        chartAdapter.setCandles(history,'latest')
+        chartAdapter.setIndicators(indicators.value)
+        return
+      }
       chartAdapter = createCandleChart(
         chartContainer.value,
         history,
         (candle) => {
           selectedCandle.value = candle
         },
+        loadOlder,
       )
       chartAdapter.setIndicators(indicators.value)
     }
@@ -173,54 +334,76 @@ createApp({
         next.sort((left, right) => left.timestamp.localeCompare(right.timestamp))
       }
       candles.value = next
+      if (next.length > chartBarBudget()) {
+        candles.value = next.slice(-chartBarBudget())
+        chartAdapter?.setCandles(candles.value)
+      }
       selectedCandle.value = candle
       chartAdapter?.updateCandle(candle)
     }
 
-    const analyzeCandle = async (selected, automated = false) => {
-      decisionError.value = ''
-      decisionResult.value = null
-      if (!selected) {
-        decisionError.value = 'Select a candle before asking about the chart.'
-        throw new Error(decisionError.value)
+    const captureChartContext = async (selected) => {
+      if (chartContextLoading.value) throw new Error('Chart settings are loading. Wait for the indicator panel, then retry.')
+      if (!selected) throw new Error('Select a candle before asking about the chart.')
+      if (!candleStatusByTime.value[selected.timestamp]?.interval_ended) {
+        throw new Error('Select a completed candle, then recapture the chart.')
       }
-      const selectedStatus = candleStatusByTime.value[selected.timestamp]
-      if (!selectedStatus?.interval_ended) {
-        decisionError.value = 'Select a completed candle, then recapture the chart.'
-        throw new Error(decisionError.value)
-      }
-      decisionLoading.value = true
+      if (!chartAdapter) throw new Error('The chart is unavailable; reload and recapture.')
       const frozenSymbol = symbol.value
       const frozenInterval = timeframe.value
       const frozenCutoff = selected.timestamp
+      const frozenAdapter = chartAdapter
+      const generation = requestGeneration
+      const indicatorVersion = indicatorMutationVersion
       const frozenCandles = candles.value
-        .filter((candle) => candle.timestamp <= frozenCutoff)
+        .filter((candle) => candle.timestamp <= frozenCutoff && candleStatusByTime.value[candle.timestamp]?.interval_ended)
+        .slice(-200)
         .map((candle) => ({ ...candle }))
+      const snapshotResponse = await fetch('/api/decision-snapshots', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({
+          symbol: frozenSymbol,
+          timeframe: frozenInterval,
+          cutoff: frozenCutoff,
+          candles: frozenCandles,
+          ...(strategyConfig.value?.context === strategyContext()
+            ? { fast_id: strategyConfig.value.fastId, slow_id: strategyConfig.value.slowId } : {}),
+        }),
+      })
+      const snapshot = await snapshotResponse.json()
+      if (!snapshotResponse.ok) throw new Error(snapshot.detail || 'Decision snapshot could not be created.')
+      if (generation !== requestGeneration || frozenAdapter !== chartAdapter) {
+        throw new Error('The chart changed before capture. Select a completed candle and try again.')
+      }
+      const imageDataUrl = await frozenAdapter.captureThrough(
+        frozenCutoff,
+        snapshot.indicators,
+        snapshot.candles,
+      )
+      return { snapshot, imageDataUrl, frozenSymbol, frozenInterval, frozenCutoff, generation, indicatorVersion }
+    }
+
+    const analyzeCandle = async (selected, automated = false) => {
+      if (decisionLoading.value || chatLoading.value) {
+        if (automated) throw new Error('Another chart analysis is already running.')
+        return
+      }
+      decisionError.value = ''
+      decisionResult.value = null
+      decisionSnapshot.value = null
+      decisionImage.value = ''
+      decisionLoading.value = true
       try {
-        const snapshotResponse = await fetch('/api/decision-snapshots', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            symbol: frozenSymbol,
-            timeframe: frozenInterval,
-            cutoff: frozenCutoff,
-            candles: frozenCandles,
-          }),
-        })
-        const snapshot = await snapshotResponse.json()
-        if (!snapshotResponse.ok) {
-          throw new Error(snapshot.detail || 'Decision snapshot could not be created.')
-        }
-        const imageDataUrl = await chartAdapter.captureThrough(
-          frozenCutoff,
-          snapshot.indicators,
-        )
+        const { snapshot, imageDataUrl, frozenSymbol, frozenInterval, frozenCutoff } = await captureChartContext(selected)
         decisionSnapshot.value = snapshot
         decisionImage.value = imageDataUrl
 
         const decisionResponse = await fetch('/api/decisions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(75000),
           body: JSON.stringify({
             snapshot_id: snapshot.snapshot_id,
             symbol: frozenSymbol,
@@ -235,10 +418,11 @@ createApp({
         }
         decisionResult.value = decision
         voiceDecisionId.value = decision.decision_id
-        loadSavedDecisions()
+        loadSavedDecisions().catch((failure) => { voiceError.value = failure.message })
         return decision
       } catch (requestError) {
-        decisionError.value = requestError.message
+        decisionError.value = requestError.name === 'TimeoutError'
+          ? 'Chart analysis timed out. Check the backend connection, then try again.' : requestError.message
         if (automated) throw requestError
       } finally {
         decisionLoading.value = false
@@ -246,6 +430,104 @@ createApp({
     }
 
     const askAboutChart = () => analyzeCandle(selectedCandle.value)
+
+    const newChat = () => {
+      chatGeneration += 1
+      chatConversationId.value = crypto.randomUUID()
+      chatMessages.value = [{ id: 'chat-welcome', role: 'assistant',
+        text: 'New conversation. Ask about the rules or assess the current chart.', tools: [] }]
+      chatInput.value = ''
+      chatError.value = ''
+      chatLoading.value = false
+    }
+
+    const sendChat = async (event) => {
+      event?.preventDefault()
+      const message = chatInput.value.trim()
+      if (!message || chatLoading.value || decisionLoading.value) return
+      chatError.value = ''
+      chatInput.value = ''
+      const generation = ++chatGeneration
+      const conversationId = chatConversationId.value
+      const dataMode = mode.value
+      const userId = `chat-user-${Date.now()}-${generation}`
+      chatMessages.value = [...chatMessages.value, { id: userId, role: 'user', text: message, tools: [] }]
+      chatLoading.value = true
+      try {
+        const capture = await captureChartContext(selectedCandle.value)
+        const response = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(90000),
+          body: JSON.stringify({
+            message,
+            conversation_id: conversationId,
+            chart: {
+              data_mode: dataMode,
+              snapshot_id: capture.snapshot.snapshot_id,
+              symbol: capture.frozenSymbol,
+              timeframe: capture.frozenInterval,
+              cutoff: capture.frozenCutoff,
+              image_data_url: capture.imageDataUrl,
+            },
+          }),
+        })
+        const payload = await response.json()
+        if (generation !== chatGeneration || conversationId !== chatConversationId.value) return
+        if (!response.ok) throw new Error(payload.detail || 'The assistant could not answer.')
+        const currentCandles = new Map(candles.value.map((candle) => [candle.timestamp, candle]))
+        const sameCandles = capture.snapshot.candles.every((frozen) => {
+          const current = currentCandles.get(frozen.timestamp)
+          return current && ['open', 'high', 'low', 'close', 'volume'].every((key) => current[key] === frozen[key])
+        })
+        if (generation !== chatGeneration || capture.generation !== requestGeneration
+            || symbol.value !== capture.frozenSymbol || timeframe.value !== capture.frozenInterval
+            || mode.value !== dataMode || payload.conversation_id !== conversationId
+            || selectedCandle.value?.timestamp !== capture.frozenCutoff || !sameCandles
+            || capture.indicatorVersion !== indicatorMutationVersion) {
+          chatError.value = 'A delayed assistant response was discarded because the visible chart changed.'
+          return
+        }
+        const assessment = payload.assessment
+        const matchingAssessment = assessment?.status === 'ok'
+          && assessment.ticker === capture.frozenSymbol
+          && assessment.interval === capture.frozenInterval
+          && assessment.chart_time === capture.frozenCutoff
+          && assessment.snapshot_id === capture.snapshot.snapshot_id
+          && assessment.data_mode === dataMode
+        if (assessment?.status === 'ok' && !matchingAssessment) {
+          chatError.value = 'An assistant assessment was discarded because it did not match the captured chart.'
+          return
+        }
+        if (matchingAssessment) {
+          decisionSnapshot.value = assessment.decision.snapshot
+          decisionImage.value = capture.imageDataUrl
+          decisionResult.value = assessment.decision
+          voiceDecisionId.value = assessment.decision.decision_id
+          loadSavedDecisions().catch((failure) => { voiceError.value = failure.message })
+        }
+        chatMessages.value = [...chatMessages.value, {
+          id: `chat-assistant-${Date.now()}-${generation}`,
+          role: 'assistant',
+          text: payload.response,
+          tools: payload.tools ?? [],
+          assessment: matchingAssessment ? assessment : null,
+          context: {
+            ticker: capture.frozenSymbol,
+            dataMode,
+            chartTime: capture.frozenCutoff,
+            snapshotId: capture.snapshot.snapshot_id,
+          },
+        }]
+      } catch (failure) {
+        if (generation === chatGeneration) {
+          chatError.value = failure.name === 'TimeoutError'
+            ? 'The assistant timed out; the captured chart was not applied.' : failure.message
+        }
+      } finally {
+        if (generation === chatGeneration) chatLoading.value = false
+      }
+    }
 
     const loadSavedDecisions = async () => {
       const response = await fetch(`/api/saved-decisions?symbol=${encodeURIComponent(symbol.value)}`)
@@ -498,22 +780,78 @@ createApp({
     }
 
     const connectCandleStream = (generation) => {
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer)
+      reconnectTimer = null
       socket?.close()
       backendSocketStatus.value = 'connecting'
       const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws'
       const url = new URL(`${protocol}://${window.location.host}/ws/candles`)
       url.searchParams.set('symbol', symbol.value)
       url.searchParams.set('timeframe', timeframe.value)
+      url.searchParams.set('limit',String(INITIAL_HISTORY_BARS))
+      const cached = historyCache.get(symbol.value,timeframe.value)
+      if (cached?.stream_id) {
+        url.searchParams.set('stream_id',cached.stream_id)
+        for (const [name,field] of [['since','watermark'],['daily_since','daily_watermark'],['interval_since','interval_watermark']]) {
+          url.searchParams.set(name,String(cached[field] ?? 0))
+        }
+      }
       const activeSocket = new WebSocket(url)
       socket = activeSocket
+      let retryScheduled = false
+      const retry = () => {
+        if (retryScheduled || generation !== requestGeneration || socket !== activeSocket || mode.value !== 'live') return
+        retryScheduled = true
+        backendSocketStatus.value = 'disconnected'
+        feedStatus.value = 'unavailable'
+        reconnectTimer = window.setTimeout(() => {
+          if (generation === requestGeneration && mode.value === 'live') connectCandleStream(generation)
+        }, reconnectDelay)
+        reconnectDelay = Math.min(30000,reconnectDelay*2)
+      }
+      // A failed proxy upgrade can leave CONNECTING open without delivering close.
+      const connectionDeadline = window.setTimeout(() => {
+        if (generation === requestGeneration && socket === activeSocket && activeSocket.readyState !== WebSocket.OPEN) {
+          retry()
+          activeSocket.close()
+        }
+      }, 5000)
 
       activeSocket.addEventListener('open', () => {
+        window.clearTimeout(connectionDeadline)
+        reconnectDelay = 1000
         if (generation === requestGeneration) backendSocketStatus.value = 'connected'
       })
       activeSocket.addEventListener('message', (event) => {
         if (generation !== requestGeneration) return
         const message = JSON.parse(event.data)
         if (message.symbol !== symbol.value || message.interval !== timeframe.value) return
+        if (message.market) marketState.value = message.market
+        if (message.history_fetch) historyFetch.value = message.history_fetch
+        if (message.type === 'history') {
+          historyCache.put(symbol.value,timeframe.value,message)
+          historyEarliest.value = message.history_earliest ?? message.daily_earliest ?? null
+          historyPolicy.value = message.history_policy ?? null
+          nextBefore = message.next_before
+          lastWatermark = message.watermark ?? 0
+          candles.value = message.candles
+          candleStatusByTime.value = Object.fromEntries(message.status.map((s) => [s.timestamp,s]))
+          selectedCandle.value = candles.value.at(-1) ?? null
+          completion.value = message.status.at(-1) ?? null
+          source.value = message.source
+          historyKind.value = message.data_kind ?? 'recorded'
+          historyMessage.value = message.message ?? ''
+          historyLoading.value = false
+          status.value = candles.value.length ? `${candles.value.length} ${timeframe.value} candles · UTC` : 'Recent history unavailable · retrying'
+          if (candles.value.length) error.value = ''
+          chartAdapter?.setCandles(candles.value)
+          for (const item of message.status) {
+            if (item.interval_ended) automationSeen.add(`${symbol.value}|${timeframe.value}|${item.timestamp}`)
+          }
+          chartAdapter?.setIndicators(indicators.value)
+          return
+        }
+        historyCache.update(symbol.value,timeframe.value,message)
         source.value = message.source
         feedStatus.value = message.feed_status
         feedDetail.value = message.detail ?? ''
@@ -523,6 +861,13 @@ createApp({
           sourceAgeSeconds.value = sourceAgeBase
         }
         if (message.type === 'candle') {
+          if (message.watermark && message.watermark < lastWatermark) return
+          lastWatermark = message.watermark ?? lastWatermark
+          if (!followingLatest && message.candle.timestamp > candles.value.at(-1)?.timestamp) return
+          if (candles.value.length && message.candle.timestamp < candles.value[0].timestamp) return
+          const priorLatest = candles.value.at(-1)?.timestamp
+          liveCandleSource.value = message.source
+          lastLiveCandleTime.value = message.candle.timestamp
           const wasEnded = candleStatusByTime.value[message.candle.timestamp]?.interval_ended
           completion.value = message.completion
           candleStatusByTime.value = {
@@ -530,23 +875,30 @@ createApp({
             [message.candle.timestamp]: message.completion,
           }
           replaceOrAppendCandle(message.candle)
-          if (message.completion?.interval_ended && !wasEnded) automateCompleted(message.candle)
+          if (message.completion?.interval_ended && !wasEnded && (!priorLatest || message.candle.timestamp >= priorLatest)
+              && (!message.market || message.market.status === 'open')) automateCompleted(message.candle)
           status.value = `${candles.value.length} ${timeframe.value} candles · UTC`
+          loadIndicators(generation).catch((failure) => { indicatorError.value = failure.message })
           loadPaperAccount()
         }
       })
       activeSocket.addEventListener('error', () => {
-        if (generation === requestGeneration) backendSocketStatus.value = 'error'
+        window.clearTimeout(connectionDeadline)
+        retry()
+        activeSocket.close()
       })
       activeSocket.addEventListener('close', () => {
-        if (generation === requestGeneration) backendSocketStatus.value = 'disconnected'
+        window.clearTimeout(connectionDeadline)
+        retry()
       })
     }
 
     const loadIndicators = async (generation = requestGeneration) => {
+      const version = indicatorMutationVersion
       const query = new URLSearchParams({
         symbol: symbol.value,
         timeframe: timeframe.value,
+        limit:String(Math.min(2000,Math.max(INITIAL_HISTORY_BARS,candles.value.length))),
       })
       const [typesResponse, instancesResponse] = await Promise.all([
         fetch('/api/indicator-types'),
@@ -557,7 +909,7 @@ createApp({
       }
       const typesPayload = await typesResponse.json()
       const instancesPayload = await instancesResponse.json()
-      if (generation !== requestGeneration) return
+      if (generation !== requestGeneration || version !== indicatorMutationVersion) return
       indicatorTypes.value = typesPayload.types
       indicators.value = instancesPayload.instances
       indicatorWindowDraft.value = Object.fromEntries(
@@ -582,6 +934,7 @@ createApp({
     }
 
     const createIndicator = async (event) => {
+      indicatorMutationVersion += 1
       event.preventDefault()
       indicatorError.value = ''
       indicatorNotice.value = ''
@@ -616,6 +969,7 @@ createApp({
     }
 
     const updateIndicator = async (instance) => {
+      indicatorMutationVersion += 1
       indicatorError.value = ''
       indicatorNotice.value = ''
       try {
@@ -712,6 +1066,11 @@ createApp({
     }
 
     const loadDashboard = async (nextTimeframe) => {
+      if (historyRetryTimer !== null) window.clearTimeout(historyRetryTimer)
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer)
+      socket?.close()
+      socket = null
+      followingLatest = true
       const generation = ++requestGeneration
       mode.value = 'live'
       timeframe.value = nextTimeframe
@@ -720,40 +1079,96 @@ createApp({
       status.value = `Loading ${nextTimeframe} candles…`
       feedStatus.value = 'connecting'
       feedDetail.value = ''
-      source.value = 'Local synthetic history'
+      source.value = 'Yahoo Finance history'
+      historyLoading.value = true
+      chartContextLoading.value = true
+      historyMessage.value = ''
+      liveCandleSource.value = null
+      lastLiveCandleTime.value = null
       replayObservationTime.value = null
       sourceAgeBase = null
       sourceAgeMeasuredAt = null
       sourceAgeSeconds.value = null
+      historyCache.cancelPrefetch()
+      const cached = historyCache.get(symbol.value,nextTimeframe)
+      nextBefore = cached?.next_before ?? null
+      historyEarliest.value = cached?.history_earliest ?? cached?.daily_earliest ?? null
+      historyPolicy.value = cached?.history_policy ?? null
+      completion.value = cached?.status.at(-1) ?? null
+      indicators.value = []
+      resetChart(cached?.candles ?? [], cached?.status ?? [])
+      if (cached?.candles.length) {
+        status.value = `${cached.candles.length} cached ${nextTimeframe} candles · refreshing · UTC`
+        source.value = cached.source ?? 'Recorded SQLite history'
+        historyKind.value = cached.data_kind ?? 'recorded'
+        marketState.value = cached.market ?? null
+        historyFetch.value = cached.history_fetch ?? null
+        historyMessage.value = 'Showing cached history while checking the latest saved candles.'
+        if (cached.latest_source_time) {
+          sourceAgeBase = Math.max(0,(Date.now()-Date.parse(cached.latest_source_time))/1000)
+          sourceAgeMeasuredAt = Date.now()
+          sourceAgeSeconds.value = sourceAgeBase
+        }
+      }
 
       try {
-        const query = new URLSearchParams({ symbol: symbol.value, timeframe: nextTimeframe })
-        const response = await fetch(`/api/history?${query}`)
-        if (!response.ok) throw new Error(`History request failed with status ${response.status}`)
-        const historyResponse = await response.json()
+        const historyResponse = await historyCache.load(symbol.value,nextTimeframe)
         if (generation !== requestGeneration) return
         const history = historyResponse.candles
-        if (!Array.isArray(history) || history.length === 0) {
-          throw new Error('History response did not contain any candles')
+        historyEarliest.value = historyResponse.history_earliest ?? historyResponse.daily_earliest ?? null
+        historyPolicy.value = historyResponse.history_policy ?? null
+        nextBefore = historyResponse.next_before
+        lastWatermark = historyResponse.watermark ?? 0
+        if (!Array.isArray(history)) throw new Error('Invalid candle history response')
+        historyRetryDelay = 2000
+        historyMessage.value = historyResponse.message ?? ''
+        historyKind.value = historyResponse.data_kind ?? 'test'
+        marketState.value = historyResponse.market ?? null
+        historyFetch.value = historyResponse.history_fetch ?? null
+        source.value = historyResponse.source ?? 'TEST DATA — configured CSV fixture'
+        feedDetail.value = historyResponse.volume_note ?? 'Explicit test fixture; not live market history.'
+        if (historyResponse.latest_source_time) {
+          sourceAgeBase = Math.max(0, (Date.now() - Date.parse(historyResponse.latest_source_time)) / 1000)
+          sourceAgeMeasuredAt = Date.now()
+          sourceAgeSeconds.value = sourceAgeBase
         }
         completion.value = historyResponse.status[historyResponse.status.length - 1]
         resetChart(history, historyResponse.status)
-        await loadIndicators(generation)
-        await loadPaperAccount()
-        await loadAutomation()
-        if (automation.value?.enabled) {
-          for (const item of historyResponse.status) {
-            if (item.interval_ended) automationSeen.add(`${symbol.value}|${timeframe.value}|${item.timestamp}`)
-          }
+        for (const item of historyResponse.status) {
+          if (item.interval_ended) automationSeen.add(`${symbol.value}|${timeframe.value}|${item.timestamp}`)
         }
-        status.value = `${history.length} ${historyResponse.timeframe} candles · UTC`
-        connectCandleStream(generation)
+        status.value = history.length ? `${history.length} ${historyResponse.timeframe} candles · UTC`
+          : 'No recorded candles · waiting for feed'
+        if (historyResponse.live_feed_enabled === false) {
+          socket?.close()
+          backendSocketStatus.value = 'disconnected'
+          feedStatus.value = 'disabled'
+        } else connectCandleStream(generation)
+        historyCache.prefetch(symbol.value,TIMEFRAMES.map(([value])=>value).filter(value=>value!==nextTimeframe))
+        if (historyResponse.daily_download_pending || historyResponse.interval_download_pending || historyResponse.minute_download_pending) {
+          historyMessage.value = `Loading Yahoo ${timeframe.value} history; saved candles remain available.`
+          if (!history.length) historyRetryTimer = window.setTimeout(()=>{
+            if (generation===requestGeneration && mode.value==='live') loadDashboard(nextTimeframe)
+          },4000)
+        }
+        // Supporting panels cannot block a usable market chart or its live socket.
+        loadIndicators(generation)
+          .catch((failure) => { if (generation === requestGeneration) indicatorError.value = `Indicator configuration could not be loaded: ${failure.message}` })
+          .finally(() => { if (generation === requestGeneration) chartContextLoading.value = false })
+        loadPaperAccount().catch((failure) => { paperError.value = failure.message })
+        loadAutomation().catch((failure) => { automationError.value = failure.message })
       } catch (requestError) {
         if (generation === requestGeneration) {
-          error.value = requestError.message
-          status.value = 'Candle history unavailable'
-          backendSocketStatus.value = 'disconnected'
+          error.value = `${requestError.message}. Retrying recent history; check that FastAPI is running.`
+          status.value = candles.value.length ? `${candles.value.length} saved candles · retrying history` : 'Recent history unavailable · retrying'
+          connectCandleStream(generation)
+          historyRetryTimer = window.setTimeout(() => {
+            if (generation === requestGeneration && mode.value === 'live') loadDashboard(nextTimeframe)
+          }, historyRetryDelay)
+          historyRetryDelay = Math.min(30000,historyRetryDelay*2)
         }
+      } finally {
+        if (generation === requestGeneration) historyLoading.value = false
       }
     }
 
@@ -768,7 +1183,21 @@ createApp({
       replayStoredCount.value = selection.observations
     }
 
-    const loadReplaySelections = async () => {
+    const loadWatchlist = async () => {
+      try {
+        const response = await fetch('/api/replay/selections')
+        if (!response.ok) throw new Error('Recorded symbols are unavailable.')
+        replaySelections.value = (await response.json()).selections
+        watchlistError.value = ''
+      } catch (requestError) {
+        watchlistError.value = requestError.message
+      }
+    }
+
+    const loadReplaySelections = async (preferredSymbol = null) => {
+      historyCache.cancelPrefetch()
+      chartContextLoading.value = true
+      replaySelectionLoading.value = true
       const generation = ++requestGeneration
       socket?.close()
       mode.value = 'replay'
@@ -794,7 +1223,10 @@ createApp({
           status.value = 'No replay data'
           return
         }
-        applyReplaySelection(payload.selections[0].ticker)
+        applyReplaySelection(
+          payload.selections.find((item) => item.ticker === preferredSymbol)?.ticker
+            ?? payload.selections[0].ticker,
+        )
         await loadIndicators(generation)
         status.value = 'Choose a saved range, then start Replay'
       } catch (requestError) {
@@ -802,6 +1234,8 @@ createApp({
           error.value = requestError.message
           status.value = 'Replay unavailable'
         }
+      } finally {
+        if (generation === requestGeneration) { replaySelectionLoading.value = false; chartContextLoading.value = false }
       }
     }
 
@@ -891,7 +1325,8 @@ createApp({
 
     onMounted(() => {
       loadDashboard('1m')
-      loadSavedDecisions()
+      loadWatchlist()
+      loadSavedDecisions().catch((failure) => { voiceError.value = failure.message })
       ageTimer = window.setInterval(() => {
         if (sourceAgeBase !== null && sourceAgeMeasuredAt !== null) {
           sourceAgeSeconds.value = sourceAgeBase + (Date.now() - sourceAgeMeasuredAt) / 1000
@@ -901,6 +1336,12 @@ createApp({
     })
 
     onBeforeUnmount(() => {
+      clearTimeout(strategyTimer)
+      strategyAbort?.abort()
+      strategyGeneration += 1
+      historyCache.dispose()
+      if (historyRetryTimer !== null) window.clearTimeout(historyRetryTimer)
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer)
       releaseVoice()
       requestGeneration += 1
       socket?.close()
@@ -912,9 +1353,10 @@ createApp({
     return () => {
       const selected = selectedCandle.value
       const displayTime = selected ? formatCandleTimestamp(selected.timestamp) : null
-      const candleState = completion.value
-        ? completion.value.interval_ended
-          ? completion.value.coverage_complete
+      const inspectedCompletion = selected ? candleStatusByTime.value[selected.timestamp] : completion.value
+      const candleState = inspectedCompletion
+        ? inspectedCompletion.interval_ended
+          ? inspectedCompletion.coverage_complete
             ? 'Complete'
             : 'Ended · partial coverage'
           : 'Still forming'
@@ -922,6 +1364,10 @@ createApp({
       const replayTime = replayObservationTime.value
         ? `${formatCandleTimestamp(replayObservationTime.value).date} ${formatCandleTimestamp(replayObservationTime.value).time}`
         : 'Waiting for Replay'
+      const latestCandleTime = candles.value.at(-1)?.timestamp
+      const latestCandleLabel = latestCandleTime
+        ? `${formatCandleTimestamp(latestCandleTime).date} ${formatCandleTimestamp(latestCandleTime).time}`
+        : 'Unavailable'
       const selectedIndicatorValues = selected
         ? indicators.value.map((instance) => ({
             ...instance,
@@ -978,7 +1424,7 @@ createApp({
                   onInput: (event) => { indicatorWindow.value = event.target.value },
                 }),
               ]),
-              h('button', { class: 'replay-button', type: 'submit' }, 'Add indicator'),
+              h('button', { class: 'replay-button', type: 'submit', disabled: chartContextLoading.value }, 'Add indicator'),
             ]),
             indicatorError.value
               ? h('p', { class: 'error', role: 'alert', 'data-testid': 'indicator-error' }, indicatorError.value)
@@ -1008,6 +1454,41 @@ createApp({
             })),
           ])
 
+      const preview = strategyPreview.value
+      const smaChoices = indicators.value.filter((item) => item.type === 'sma')
+      const strategyPanel = h('section', { class: 'strategy-panel', 'aria-labelledby': 'strategy-title' }, [
+        h('h2', { id: 'strategy-title' }, 'SMA crossover strategy'),
+        h('p', 'Choose two saved SMAs below. Create or change their lengths in Configured indicators. Upward crossing enters while flat; downward crossing closes an existing position. Otherwise hold or wait.'),
+        h('form', { class: 'strategy-form', onSubmit: applyStrategy }, [
+          ...[['fastId', 'Fast SMA'], ['slowId', 'Slow SMA']].map(([key, label]) => h('label', [
+            label,
+            h('select', { 'aria-label': label, value: strategyDraft.value[key],
+              onChange: (event) => { strategyDraft.value = { ...strategyDraft.value, [key]: event.target.value } } }, [
+              h('option', { value: '' }, 'Select a saved SMA'),
+              ...smaChoices.map((item) => h('option', { value: String(item.indicator_id) }, `${item.name} · ${item.settings.window} candles`)),
+            ]),
+          ])),
+          h('label', [ 'Order size (whole shares)', h('input', { 'aria-label': 'Strategy order size',
+            type: 'number', min: '1', step: '1', value: strategyDraft.value.quantity,
+            onInput: (event) => { strategyDraft.value = { ...strategyDraft.value, quantity: event.target.value } } }) ]),
+          h('button', { class: 'replay-button', type: 'submit', disabled: chartContextLoading.value }, 'Apply strategy preview'),
+        ]),
+        strategyError.value ? h('p', { class: 'error', role: 'alert', 'data-testid': 'strategy-error' }, strategyError.value) : null,
+        h('p', { 'data-testid': 'strategy-pair' }, preview.fast
+          ? `Selected pair: ${preview.fast} (${preview.fastWindow}) / ${preview.slow} (${preview.slowWindow}); entry size ${preview.quantity}.`
+          : 'No valid strategy pair selected for this chart.'),
+        h('p', { 'data-testid': 'strategy-signal' }, preview.available
+          ? `${symbol.value} ${timeframe.value} · ${preview.chartTime} · crossover ${preview.signal} · fast ${preview.fastValue} / slow ${preview.slowValue}`
+          : 'Crossover unavailable for this candle.'),
+        h('p', { 'data-testid': 'strategy-action' }, preview.available
+          ? `Strategy preview: ${preview.action}${preview.actionQuantity ? ` ${preview.actionQuantity} shares` : ''}. ${preview.reason}` : preview.reason),
+        h('p', { 'data-testid': 'strategy-markers' }, `Chart crossover markers: ${preview.markers.length}; arrows are signals, not fills.`),
+        h('p', paperAccount.value
+          ? `Preview uses the currently loaded paper account: cash ${formatMoney(paperAccount.value.cash)}, ${paperAccount.value.shares} shares. Selecting an older candle does not reconstruct a historical account.`
+          : 'Loading the current paper account…'),
+        h('p', { class: 'sidebar-note' }, 'Preview only; applies no orders. Python computes the chart SMAs and crossover signals from completed, fully covered candles. Pair selection is local to this page; saved SMA lengths persist. Chart assessments use this pair when it is applied.'),
+      ])
+
       const account = paperAccount.value
       const paperPanel = h('section', { class: 'paper-panel', 'aria-labelledby': 'paper-title' }, [
         h('div', { class: 'paper-heading' }, [
@@ -1029,6 +1510,35 @@ createApp({
           ? h('p', { class: 'valuation-unavailable', 'data-testid': 'valuation-unavailable' },
               account.valuation?.message ?? 'No usable valuation price is available for the open position.')
           : null,
+        h('div', { class: 'automation-box' }, [
+          h('div', { class: 'section-subheading' }, [
+            h('h3', 'Paper automation'),
+            h('span', { class: automation.value?.enabled ? 'state-badge state-on' : 'state-badge' },
+              automation.value?.enabled ? 'Running' : 'Stopped'),
+          ]),
+          h('p', 'Approved decisions can create pending paper orders for the next observed price.'),
+          h('label', { class: 'compact-field' }, [
+            'Order size (whole shares)',
+            h('input', { type: 'number', min: '1', step: '1', value: automationSize.value,
+              'aria-label': 'Automation order size',
+              onInput: (event) => { automationSize.value = event.target.value } }),
+          ]),
+          h('div', { class: 'paper-actions' }, [
+            h('button', { type: 'button', disabled: automation?.value?.enabled || mode.value !== 'live',
+              onClick: () => setAutomation(true) }, 'Start paper automation'),
+            h('button', { type: 'button', disabled: !automation?.value?.enabled,
+              onClick: () => setAutomation(true) }, 'Update order size'),
+            h('button', { type: 'button', disabled: !automation?.value?.enabled,
+              onClick: () => setAutomation(false) }, 'Stop paper automation'),
+          ]),
+          h('p', `Account ${automation.value?.account_id ?? 1} · ${symbol.value} ${timeframe.value}`),
+          automationError.value ? h('p', { class: 'error', role: 'alert' }, automationError.value) : null,
+          automationEvent.value ? h('div', { class: 'automation-trace', 'data-testid': 'automation-trace' }, [
+            h('p', `Candle: ${automationEvent.value.candle_utc} · decision: ${automationEvent.value.decision_id ?? 'analysis failed'} · ${automationEvent.value.status}`),
+            h('p', automationEvent.value.reason ?? `Paper order: ${automationEvent.value.order_id ?? 'none'}`),
+            automationEvent.value.order_id ? h('p', `Fill: ${paperAccount.value?.orders?.find((order) => order.order_id === automationEvent.value.order_id)?.fill?.fill_id ?? 'pending'} · cash: ${paperAccount.value?.cash ?? 'loading'} · shares: ${paperAccount.value?.shares ?? 'loading'}`) : null,
+          ]) : null,
+        ]),
         h('div', { class: 'paper-controls' }, [
           h('label', [
             h('span', 'Request ID'),
@@ -1134,7 +1644,7 @@ createApp({
       ])
 
       const replayControls = mode.value === 'replay'
-        ? h('section', { class: 'replay-controls', 'aria-label': 'Replay selection' }, [
+        ? h('section', { key: 'replay-controls', class: 'replay-controls', 'aria-label': 'Replay selection' }, [
             h('div', { class: 'replay-label' }, [
               h('strong', 'Replay'),
               h('span', 'Read only · live Yahoo feed disconnected'),
@@ -1150,6 +1660,7 @@ createApp({
             h('label', { class: 'timeframe-picker' }, [
               h('span', 'Start UTC'),
               h('input', {
+                'aria-label': 'Replay start UTC',
                 type: 'datetime-local',
                 step: '1',
                 value: replayStart.value,
@@ -1159,13 +1670,15 @@ createApp({
             h('label', { class: 'timeframe-picker' }, [
               h('span', 'End UTC (exclusive)'),
               h('input', {
+                'aria-label': 'Replay end UTC',
                 type: 'datetime-local',
                 step: '1',
                 value: replayEnd.value,
                 onInput: (event) => { replayEnd.value = event.target.value },
               }),
             ]),
-            h('button', { class: 'replay-button', type: 'button', onClick: startReplay }, 'Start Replay'),
+            h('button', { class: 'replay-button', type: 'button', onClick: startReplay,
+              disabled: replaySelectionLoading.value || !replayStart.value || !replayEnd.value }, 'Start Replay'),
           ])
         : null
 
@@ -1181,33 +1694,13 @@ createApp({
           h('button', {
             class: 'replay-button',
             type: 'button',
-            disabled: decisionLoading.value || !selected,
+            disabled: decisionLoading.value || chartContextLoading.value || !selected,
             onClick: askAboutChart,
             'data-testid': 'ask-about-chart',
           }, decisionLoading.value ? 'Analyzing…' : 'Ask about chart'),
         ]),
-        h('p', 'The manual question freezes a completed chart for advice. Start paper automation separately to submit eligible reviewed decisions.'),
-        h('div', { class: 'paper-actions' }, [
-          h('label', [
-            'Order size (whole shares) ',
-            h('input', { type: 'number', min: '1', step: '1', value: automationSize.value,
-              'aria-label': 'Automation order size',
-              onInput: (event) => { automationSize.value = event.target.value } }),
-          ]),
-          h('button', { type: 'button', disabled: automation?.value?.enabled || mode.value !== 'live',
-            onClick: () => setAutomation(true) }, 'Start paper automation'),
-          h('button', { type: 'button', disabled: !automation?.value?.enabled,
-            onClick: () => setAutomation(true) }, 'Update order size'),
-          h('button', { type: 'button', disabled: !automation?.value?.enabled,
-            onClick: () => setAutomation(false) }, 'Stop paper automation'),
-        ]),
+        h('p', 'Analyze up to 200 completed candles through the selected cutoff. The frozen preview shows exactly what the agents see. Analysis does not place an order.'),
         h('p', `Paper automation: ${automation.value?.enabled ? 'running' : 'stopped'} · account ${automation.value?.account_id ?? 1} · ${symbol.value} ${timeframe.value}`),
-        automationError.value ? h('p', { class: 'error', role: 'alert' }, automationError.value) : null,
-        automationEvent.value ? h('div', { 'data-testid': 'automation-trace' }, [
-          h('p', `Candle: ${automationEvent.value.candle_utc} · decision: ${automationEvent.value.decision_id ?? 'analysis failed'} · ${automationEvent.value.status}`),
-          h('p', automationEvent.value.reason ?? `Paper order: ${automationEvent.value.order_id ?? 'none'}`),
-          automationEvent.value.order_id ? h('p', `Fill: ${paperAccount.value?.orders?.find((order) => order.order_id === automationEvent.value.order_id)?.fill?.fill_id ?? 'pending'} · cash: ${paperAccount.value?.cash ?? 'loading'} · shares: ${paperAccount.value?.shares ?? 'loading'}`) : null,
-        ]) : null,
         decisionError.value
           ? h('p', { class: 'error', role: 'alert', 'data-testid': 'decision-error' }, decisionError.value)
           : null,
@@ -1308,104 +1801,284 @@ createApp({
         ]),
       ])
 
+      const chatPanel = h('section', {
+        class: 'chat-panel',
+        'aria-labelledby': 'chat-title',
+      }, [
+        h('div', { class: 'chat-heading' }, [
+          h('div', [
+            h('p', { class: 'eyebrow' }, 'Backend SDK agent'),
+            h('h2', { id: 'chat-title' }, 'Decision assistant'),
+          ]),
+          h('span', { class: chatLoading.value ? 'state-badge state-on' : 'state-badge' },
+            chatLoading.value ? 'Working' : 'Ready'),
+          h('button', { type: 'button', class: 'secondary-button', onClick: newChat,
+            'data-testid': 'new-chat' }, 'New chat'),
+        ]),
+        h('p', { class: 'chat-advisory' },
+          'Every message captures the selected completed chart. Responses are advisory only and cannot place trades.'),
+        h('div', { class: 'chat-messages', 'aria-live': 'polite', 'data-testid': 'chat-messages' },
+          chatMessages.value.map((message) => h('article', {
+            class: `chat-message chat-message-${message.role}`,
+            'data-testid': `chat-${message.role}-message`,
+          }, [
+            h('strong', message.role === 'user' ? 'You' : 'Assistant'),
+            h('p', message.text),
+            message.context ? h('p', {
+              class: 'chat-context',
+              'data-testid': 'chat-assessment-meta',
+            }, [
+              `Ticker ${message.context.ticker} · ${message.context.dataMode} · chart time ${message.context.chartTime}`,
+              message.assessment?.choice ? ` · choice ${message.assessment.choice}` : '',
+              typeof message.assessment?.probability === 'number'
+                ? ` · probability ${(message.assessment.probability * 100).toFixed(0)}%` : '',
+            ]) : null,
+            ...(message.tools ?? []).map((tool, index) => h('details', {
+              class: 'chat-tool-record',
+              'data-testid': 'chat-tool-record',
+            }, [
+              h('summary', `Tool ${index + 1}: ${tool.name}`),
+              h('p', [h('strong', 'Arguments'), h('code', JSON.stringify(tool.arguments ?? {}))]),
+              h('p', [h('strong', 'Returned result'), h('code', JSON.stringify(tool.result ?? null, null, 2))]),
+            ])),
+          ]))),
+        chatError.value
+          ? h('p', { class: 'error', role: 'alert', 'data-testid': 'chat-error' }, chatError.value)
+          : null,
+        h('form', { class: 'chat-form', onSubmit: sendChat }, [
+          h('label', [
+            h('span', 'Message'),
+            h('textarea', {
+              'aria-label': 'Chat message',
+              maxlength: '2000',
+              rows: '3',
+              placeholder: 'Explain the wait rule, or assess this chart…',
+              value: chatInput.value,
+              disabled: chatLoading.value || decisionLoading.value,
+              onInput: (event) => { chatInput.value = event.target.value },
+              onKeydown: (event) => {
+                if (event.key === 'Enter' && !event.shiftKey) sendChat(event)
+              },
+            }),
+          ]),
+          h('button', {
+            class: 'replay-button',
+            type: 'submit',
+            disabled: chatLoading.value || decisionLoading.value || chartContextLoading.value || !selected || !chatInput.value.trim(),
+            'data-testid': 'chat-send',
+          }, chatLoading.value ? 'Capturing and asking…' : 'Send'),
+        ]),
+      ])
+
+      const watchlistPanel = h('section', { class: 'watchlist-panel', 'aria-label': 'Watchlist symbols' }, [
+        h('p', { class: 'sidebar-note' }, 'Symbols available from this local workspace.'),
+        h('p', { class: 'watchlist-group' }, 'LIVE / HISTORY'),
+        h('button', { type: 'button', class: `watchlist-row ${mode.value === 'live' ? 'is-selected' : ''}`,
+          'data-testid': 'watchlist-AAPL',
+          onClick: () => loadDashboard(timeframe.value) }, [
+          h('span', { class: 'symbol-mark' }, 'A'),
+          h('span', { class: 'watchlist-name' }, [h('strong', 'AAPL'), h('small', 'Apple · local history')]),
+          h('span', { class: 'watchlist-value' }, selected && mode.value === 'live' ? String(selected.close) : 'Open'),
+        ]),
+        h('p', { class: 'watchlist-group' }, 'RECORDED SESSIONS'),
+        replaySelections.value.length
+          ? replaySelections.value.map((item) => h('button', {
+              type: 'button',
+              class: `watchlist-row ${mode.value === 'replay' && symbol.value === item.ticker ? 'is-selected' : ''}`,
+              onClick: () => loadReplaySelections(item.ticker),
+            }, [
+              h('span', { class: 'symbol-mark recorded-mark' }, 'R'),
+              h('span', { class: 'watchlist-name' }, [h('strong', item.ticker), h('small', 'Saved replay')]),
+              h('span', { class: 'watchlist-value' }, `${item.observations} rows`),
+            ]))
+          : h('p', { class: 'sidebar-note' }, watchlistError.value || 'No recorded symbols yet.'),
+      ])
+
       return h('main', { class: 'market-shell' }, [
         h('header', { class: 'market-header' }, [
-          h('div', [
-            h('p', { class: 'eyebrow' }, 'Live Market Workplace'),
-            h('h1', mode.value === 'replay' ? `${symbol.value} Replay` : `${symbol.value} market candles`),
-            h('p', { class: 'lede' }, mode.value === 'replay'
-              ? 'Recorded SQLite observations replayed in their original backend receipt order.'
-              : 'Exchange-session history and live Yahoo observations aggregated by the Python backend.'),
+          h('div', { class: 'brand-lockup' }, [
+            h('img', { class: 'brand-mark', src: brandLogo, alt: '', width: 38, height: 38 }),
+            h('span', { class: 'brand-name' }, "Plunderer's Port"),
           ]),
           h('div', { class: 'header-controls' }, [
-            h('label', { class: 'timeframe-picker' }, [
-              h('span', 'Mode'),
-              h('select', {
-                'aria-label': 'Select dashboard mode',
-                value: mode.value,
-                onChange: (event) => event.target.value === 'replay' ? loadReplaySelections() : loadDashboard(timeframe.value),
-              }, [h('option', { value: 'live' }, 'Live'), h('option', { value: 'replay' }, 'Replay')]),
+            h('div', { class: 'toolbar-symbol' }, [
+              h('strong', symbol.value),
+              h('span', mode.value === 'replay' ? 'Recorded session' : 'Market chart'),
             ]),
             h('label', { class: 'timeframe-picker' }, [
-              h('span', 'Timeframe'),
+              h('span', 'Interval'),
               h('select', {
                 'aria-label': 'Select chart timeframe',
                 value: timeframe.value,
                 onChange: (event) => changeTimeframe(event.target.value),
               }, TIMEFRAMES.map(([value, label]) => h('option', { value }, label))),
             ]),
-            h('p', { class: 'status-chip', 'aria-live': 'polite' }, status.value),
-          ]),
-        ]),
-        replayControls,
-        paperPanel,
-        indicatorPanel,
-        decisionPanel,
-        h('section', { class: 'feed-panel', 'aria-label': 'Feed status' }, [
-          feedItem('Mode', mode.value === 'replay' ? 'Replay · read only' : 'Live', 'feed-mode'),
-          feedItem('Symbol', symbol.value, 'feed-symbol'),
-          feedItem('Interval', timeframe.value, 'feed-interval'),
-          feedItem('Source', source.value, 'feed-source'),
-          feedItem(mode.value === 'replay' ? 'Replay observation' : 'Source age', mode.value === 'replay' ? replayTime : formatAge(sourceAgeSeconds.value), 'feed-age'),
-          feedItem('Upstream feed', feedStatus.value, 'feed-status'),
-          feedItem('FastAPI socket', backendSocketStatus.value, 'socket-status'),
-          feedItem('Candle', candleState, 'candle-state'),
-          mode.value === 'replay' ? feedItem('Replay progress', replayProgress.value, 'replay-progress') : null,
-          mode.value === 'replay' ? feedItem('Stored observations', replayStoredCount.value ?? 'Unknown', 'replay-count') : null,
-        ].filter(Boolean)),
-        mode.value === 'replay' && replayReceiptTime.value
-          ? h('p', { class: 'receipt-time', 'data-testid': 'replay-receipt-time' }, `Original backend receipt time: ${replayReceiptTime.value}`)
-          : null,
-        feedDetail.value ? h('p', { class: 'feed-detail', 'data-testid': 'feed-detail' }, feedDetail.value) : null,
-        error.value ? h('p', { class: 'error', role: 'alert' }, error.value) : null,
-        h('section', { class: 'chart-panel', 'aria-label': mode.value === 'replay' ? 'Replay chart' : 'Market chart' }, [
-          mode.value === 'replay' ? h('div', { class: 'chart-mode-banner' }, 'Replay') : null,
-          h('div', { ref: chartContainer, class: 'chart-container', 'data-testid': 'market-chart' }),
-        ]),
-        h('section', { class: 'inspector', 'aria-labelledby': 'inspector-title' }, [
-          h('div', { class: 'inspector-heading' }, [
-            h('div', [h('p', { class: 'eyebrow' }, 'Crosshair details'), h('h2', { id: 'inspector-title' }, 'Inspect a candle')]),
-            h('label', { class: 'minute-picker' }, [
-              h('span', 'UTC candle'),
+            h('button', { class: 'toolbar-button', type: 'button', onClick: () => loadDashboard(timeframe.value) }, 'Latest · UTC'),
+            mode.value==='live'
+              ? h('button',{class:'toolbar-button',type:'button',onClick:loadEarliestHistory,
+                  disabled:!historyEarliest.value,'data-testid':timeframe.value==='1d' ? 'earliest-daily' : 'earliest-history',
+                  title:historyEarliest.value ? `Earliest saved record in this chart range: ${historyEarliest.value}` : 'History is loading or unavailable'},
+                  historyEarliest.value ? `Earliest · ${historyEarliest.value.slice(0,10)}` : historyKind.value==='test' ? 'Earliest · fixture range' : historyFetch.value?.status==='unavailable' ? 'Earliest · unavailable' : 'Earliest · loading') : null,
+            h('button', { class: 'toolbar-button', type: 'button', onClick: () => {
+              const dock = document.querySelector('.indicator-dock')
+              if (dock) { dock.open = true; dock.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }
+            } }, `Indicators · ${indicators.value.length}`),
+            h('button', { class: 'toolbar-button', type: 'button', onClick: () => {
+              const panel = document.querySelector('.backtest-workspace')
+              if (panel) { panel.open = true; panel.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
+            } }, 'Backtesting'),
+            h('label', { class: 'timeframe-picker mode-picker' }, [
+              h('span', 'Workspace'),
               h('select', {
-                'aria-label': 'Inspect candle by UTC timestamp',
-                value: selected?.timestamp ?? '',
-                onChange: (event) => selectCandle(event.target.value),
-              }, candles.value.map((candle) => h('option', { value: candle.timestamp }, candle.timestamp))),
+                'aria-label': 'Select dashboard mode',
+                value: mode.value,
+                onChange: (event) => event.target.value === 'replay' ? loadReplaySelections() : loadDashboard(timeframe.value),
+              }, [h('option', { value: 'live' }, 'Live'), h('option', { value: 'replay' }, 'Replay')]),
             ]),
           ]),
-          selected
-            ? h('div', [
-                h('dl', { class: 'detail-grid', 'data-testid': 'candle-details' }, [
-                  detailItem('Date', displayTime.date, 'detail-date'),
-                  detailItem('Time', displayTime.time, 'detail-time'),
-                  detailItem('Open', selected.open, 'detail-open'),
-                  detailItem('High', selected.high, 'detail-high'),
-                  detailItem('Low', selected.low, 'detail-low'),
-                  detailItem('Close', selected.close, 'detail-close'),
-                  detailItem('Volume', selected.volume === null ? 'Unknown' : `${selected.volume} shares`, 'detail-volume'),
+          h('p', { class: 'status-chip', 'aria-live': 'polite' }, status.value),
+        ]),
+        h('div', { class: 'workspace-grid' }, [
+          h('aside', { class: 'workspace-sidebar', 'aria-label': 'Market tools' }, [
+            h('div', { class: 'sidebar-topline' }, [
+              h('span', 'WORKSPACE'),
+              h('strong', mode.value === 'replay' ? 'Replay' : 'Live market'),
+            ]),
+            h('details', { class: 'sidebar-section', open: true }, [
+              h('summary', [h('span', 'Watchlist'), h('small', `${1 + replaySelections.value.length}`)]),
+              watchlistPanel,
+            ]),
+            h('details', { key: 'indicator-dock', class: 'sidebar-section indicator-dock', 'data-testid': 'indicator-dock' }, [
+              h('summary', [h('span', 'Indicators'), h('small', `${indicators.value.length} configured`)]),
+              indicatorPanel,
+            ]),
+            h('details', { class: 'sidebar-section', open: true }, [
+              h('summary', [h('span', 'SMA Strategy'), h('small', 'Preview')]),
+              strategyPanel,
+            ]),
+            h('details', { class: 'sidebar-section', open: true }, [
+              h('summary', [h('span', 'Assistant Chat'), h('small', 'SDK agent')]),
+              chatPanel,
+            ]),
+            h('details', { class: 'sidebar-section', open: true }, [
+              h('summary', [h('span', 'Decision Analysis'), h('small', 'Advisory')]),
+              decisionPanel,
+            ]),
+            h('details', { class: 'sidebar-section', open: true }, [
+              h('summary', [h('span', 'Paper Trading'), h('small', 'Simulation')]),
+              paperPanel,
+            ]),
+            h(BacktestPanel, { key: 'backtest-workspace', class: 'sidebar-section', chartContext: {
+              symbol: symbol.value, timeframe: timeframe.value,
+              start: candles.value[0]?.timestamp,
+              end: candles.value.length ? new Date(Math.min(Date.now(),
+                Date.parse(candles.value.at(-1).timestamp) + ({ '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '1d': 86400 }[timeframe.value] * 1000))).toISOString() : null,
+              fast: preview.fastWindow, slow: preview.slowWindow, quantity: preview.quantity,
+            } }),
+            h('details', { key: 'candle-inspector', class: 'sidebar-section', open: true, 'data-testid': 'candle-inspector-dock' }, [
+              h('summary', [h('span', 'Inspect a candle'), h('small', 'UTC details')]),
+            h('section', { class: 'inspector', 'aria-labelledby': 'inspector-title' }, [
+              h('div', { class: 'inspector-heading' }, [
+                h('div', [h('p', { class: 'eyebrow' }, 'CROSSHAIR DETAILS'), h('h2', { id: 'inspector-title' }, 'Inspect a candle')]),
+                h('label', { class: 'minute-picker' }, [
+                  h('span', 'UTC candle'),
+                  h('select', {
+                    'aria-label': 'Inspect candle by UTC timestamp',
+                    value: selected?.timestamp ?? '',
+                    onChange: (event) => selectCandle(event.target.value),
+                  }, candles.value.map((candle) => h('option', { value: candle.timestamp }, candle.timestamp))),
                 ]),
-                h('section', { class: 'indicator-values', 'aria-label': 'Indicator values' }, [
+              ]),
+              selected
+                ? h('div', [
+                    h('dl', { class: 'detail-grid', 'data-testid': 'candle-details' }, [
+                      detailItem('Date', displayTime.date, 'detail-date'),
+                      detailItem('Time', displayTime.time, 'detail-time'),
+                      detailItem('Open', selected.open, 'detail-open'),
+                      detailItem('High', selected.high, 'detail-high'),
+                      detailItem('Low', selected.low, 'detail-low'),
+                      detailItem('Close', selected.close, 'detail-close'),
+                      detailItem('Volume', selected.volume === null ? 'Unknown' : `${selected.volume} shares`, 'detail-volume'),
+                    ]),
+                    h('section', { class: 'indicator-values', 'aria-label': 'Indicator values' }, [
                       h('h3', 'Indicator values'),
                       selectedIndicatorValues.length
                         ? h('dl', { class: 'indicator-value-grid' }, selectedIndicatorValues.map((instance) =>
-                            detailItem(
-                              instance.name,
-                              instance.selectedValue === null
-                                ? 'Warm-up gap'
-                                : `${instance.selectedValue} ${instance.units}`,
-                              `indicator-value-${instance.indicator_id}`,
-                            ),
-                          ))
+                            detailItem(instance.name, instance.selectedValue === null
+                              ? 'Warm-up gap' : `${instance.selectedValue} ${instance.units}`,
+                            `indicator-value-${instance.indicator_id}`)))
                         : h('p', 'No indicators configured for this chart.'),
                     ]),
-              ])
-            : h('p', mode.value === 'replay' ? 'Start Replay to inspect its recorded candles.' : 'Move the crosshair over a candle or choose a timestamp.'),
-        ]),
-        h('footer', { class: 'attribution' }, [
-          h('p', 'TradingView Lightweight Charts™ Copyright (с) 2025 TradingView, Inc.'),
-          h('a', { href: 'https://www.tradingview.com/', target: '_blank', rel: 'noreferrer' }, 'Visit TradingView'),
-          h('a', { href: 'https://tradingview.github.io/lightweight-charts/docs', target: '_blank', rel: 'noreferrer' }, 'Lightweight Charts documentation'),
+                  ])
+                : h('p', mode.value === 'replay' ? 'Start Replay to inspect its recorded candles.' : 'Move the crosshair over a candle or choose a timestamp.'),
+            ]),
+            ]),
+            h('details', { key: 'feed-status', class: 'sidebar-section', open: true }, [
+              h('summary', [h('span', 'Feed status'), h('small', `${feedStatus.value} · ${backendSocketStatus.value}`)]),
+            h('section', { class: 'feed-panel', 'aria-label': 'Feed status' }, [
+              feedItem('Mode', mode.value === 'replay' ? 'Replay · read only' : 'Live', 'feed-mode'),
+              feedItem('Symbol', symbol.value, 'feed-symbol'),
+              feedItem('Interval', timeframe.value, 'feed-interval'),
+              mode.value==='live' && historyPolicy.value ? feedItem('History range',historyPolicy.value.label,'history-range') : null,
+              feedItem('Market session', marketState.value?.label ?? 'Fixture / replay', 'market-status'),
+              feedItem('Chart data', mode.value === 'replay' ? 'Recorded replay' : historyKind.value === 'recorded' ? 'Recorded market data' : 'TEST DATA'),
+              feedItem('Source', source.value, 'feed-source'),
+              feedItem(mode.value === 'replay' ? 'Replay observation' : 'Source age', mode.value === 'replay' ? replayTime : formatAge(sourceAgeSeconds.value), 'feed-age'),
+              feedItem('Upstream feed', feedStatus.value, 'feed-status'),
+              feedItem('FastAPI socket', backendSocketStatus.value, 'socket-status'),
+              feedItem('Candle', candleState, 'candle-state'),
+              mode.value === 'replay' ? feedItem('Replay progress', replayProgress.value, 'replay-progress') : null,
+              mode.value === 'replay' ? feedItem('Stored observations', replayStoredCount.value ?? 'Unknown', 'replay-count') : null,
+            ].filter(Boolean)),
+            mode.value === 'replay' && replayReceiptTime.value
+              ? h('p', { class: 'receipt-time', 'data-testid': 'replay-receipt-time' }, `Original backend receipt time: ${replayReceiptTime.value}`)
+              : null,
+            ]),
+            h('footer', { class: 'attribution' }, [
+              h('p', 'TradingView Lightweight Charts™ Copyright (с) 2025 TradingView, Inc.'),
+              h('a', { href: 'https://www.tradingview.com/', target: '_blank', rel: 'noreferrer' }, 'Visit TradingView'),
+              h('a', { href: 'https://tradingview.github.io/lightweight-charts/docs', target: '_blank', rel: 'noreferrer' }, 'Lightweight Charts documentation'),
+            ]),
+          ]),
+          h('div', { class: 'workspace-main' }, [
+            h('div', { class: 'instrument-strip' }, [
+              h('div', [
+                h('p', { class: 'eyebrow' }, mode.value === 'replay'
+                  ? 'RECORDED MARKET SESSION'
+                  : liveCandleSource.value
+                    ? `${liveCandleSource.value.toUpperCase()} OBSERVATIONS`
+                    : historyKind.value === 'recorded' ? 'RECORDED MARKET OBSERVATIONS' : 'LABELED TEST FIXTURE'),
+                h('h1', `${symbol.value} ${mode.value === 'replay' ? 'Replay' : 'Chart'}`),
+              ]),
+              h('span', { class: completion.value?.interval_ended ? 'state-badge' : 'state-badge state-on' }, candleState),
+            ]),
+            replayControls,
+            mode.value === 'live' && candles.value.length
+              ? h('p', { class: 'sample-notice', 'data-testid': 'history-freshness', role: 'status' },
+                  liveCandleSource.value
+                    ? `Latest candle: ${latestCandleLabel}. Completed minutes reconcile with Yahoo reported OHLCV; provisional volume may be unknown.`
+                    : `Yahoo recorded history: latest candle ${latestCandleLabel}. ${marketState.value?.label ?? 'Waiting for feed'}.`)
+              : null,
+            mode.value === 'live' && marketState.value
+              ? h('p', { class: 'market-session-notice', 'data-testid': 'market-session' },
+                  `${marketState.value.label} · Regular session · Next open ${marketState.value.next_open}. Prices retain their source timestamps.`) : null,
+            historyFetch.value?.message
+              ? h('p', { class: 'error', role: 'status', 'data-testid': 'history-fetch-error' }, historyFetch.value.message) : null,
+            historyMessage.value && candles.value.length
+              ? h('p',{class:'sample-notice',role:'status'},historyMessage.value) : null,
+            mode.value === 'live' && !candles.value.length
+              ? h('p', { class: 'sample-notice', role: 'status' }, historyLoading.value
+                  ? 'Loading recent trading-session history. Market-closed hours do not prevent historical candles from loading.'
+                  : historyMessage.value || 'Recent history is unavailable. Retrying the backend; the market does not need to be open.') : null,
+            feedDetail.value ? h('p', { class: 'feed-detail', 'data-testid': 'feed-detail' }, feedDetail.value) : null,
+            error.value ? h('p', { class: 'error', role: 'alert' }, error.value) : null,
+            h('section', { key: 'chart-panel', class: 'chart-panel', 'aria-label': mode.value === 'replay' ? 'Replay chart' : 'Market chart' }, [
+              mode.value === 'replay' ? h('div', { key: 'replay-banner', class: 'chart-mode-banner' }, 'Replay · recorded observations') : null,
+              h('div', { key: 'market-chart-canvas', ref: chartContainer, class: 'chart-container', 'data-testid': 'market-chart',
+                title: 'Scroll to zoom. Hold Shift and scroll to move left or right.' }),
+            ]),
+
+          ]),
         ]),
       ])
     }
