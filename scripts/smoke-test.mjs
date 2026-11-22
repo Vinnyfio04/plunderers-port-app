@@ -8,8 +8,10 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { inflateSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
+import { paperSessionChecks } from './paper-session-browser-checks.mjs'
 import { backtestChecks } from './backtest-browser-checks.mjs'
 import { workspaceLayoutChecks } from './workspace-layout-checks.mjs'
+import { indicatorDeletionChecks } from './indicator-delete-browser-checks.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const evidenceRoot = process.env.SMOKE_EVIDENCE_DIR || path.join(root, 'docs', 'evidence')
@@ -27,7 +29,8 @@ const chatComparisonOnly = process.argv.includes('--chat-comparison-only')
 const strategyOnly = process.argv.includes('--strategy-only')
 const backtestsOnly = process.argv.includes('--backtests-only')
 const layoutOnly = process.argv.includes('--layout-only')
-const focused = decisionsOnly || intervalsOnly || chatOnly || chatComparisonOnly || strategyOnly || backtestsOnly || layoutOnly
+const paperOnly = process.argv.includes('--paper-only')
+const focused = paperOnly || decisionsOnly || intervalsOnly || chatOnly || chatComparisonOnly || strategyOnly || backtestsOnly || layoutOnly
 const liveModel = decisionsOnly && process.argv.includes('--live-model')
 const started = []
 // Preserve the fixture's declared arrival order under concurrent stress sends.
@@ -374,7 +377,7 @@ async function main() {
     }
     await fs.writeFile(candlesFile,rows.join('\n')+'\n')
   }
-  await runPython(['-m', 'backend.smoke_fixture', '--database', database])
+  await runPython(['-m', 'backend.smoke_fixture', '--database', database, ...((paperOnly || !focused) ? ['--paper-ticker'] : [])])
   if (backtestsOnly || !focused) {
     await runPython(['-c', `from backend.check_backtests import fixture; from backend.yahoo_history import save_bars; from pathlib import Path; from datetime import timedelta; from backend.check_backtests import START; config,dataset=fixture(); bars=[{k:b[k] for k in ('timestamp','open','high','low','close','volume')} for b in dataset['bars']]; bars.extend(dict(timestamp=(START+timedelta(minutes=i)).isoformat().replace('+00:00','Z'),open=8,high=8,low=8,close=8,volume=100) for i in range(7,57)); save_bars(Path(${JSON.stringify(database)}),'BTST',bars,START+timedelta(days=1))`])
   }
@@ -427,10 +430,16 @@ async function main() {
   await pageCdp.open()
   await pageCdp.send('Page.enable')
   await pageCdp.send('Runtime.enable')
-  await waitText('[data-testid="paper-cash"]', '$1000.00', 30000)
-  log('Real Chrome opened the Vue dashboard with a fresh $1,000 account')
+  await waitText('[data-testid="paper-cash"]', '$100000.00', 30000)
+  log('Real Chrome opened the Vue dashboard with a page-only $100,000 account')
+  if (paperOnly) {
+    await paperSessionChecks({ evaluate, fill, clickButton, waitFor, waitText, value, pageCdp,
+      state, appendCandle, evidenceRoot, database, runPython, log })
+    return
+  }
   if (layoutOnly || !focused) {
     await workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButton, waitFor, waitText, value, state, evidenceRoot, log, exerciseIndicators: layoutOnly })
+    await indicatorDeletionChecks({ evaluate, fill, clickButton, waitFor, waitText, pageCdp, state, runPython, database, evidenceRoot, log })
     if (layoutOnly) { log('PASS focused workspace layout and sidebar indicators'); return }
   }
   if (backtestsOnly || !focused) {
@@ -488,7 +497,7 @@ async function main() {
   log('Replay SMA window changed 3→2; displayed (12+9)/2 = 10.5')
 
   await fill('[aria-label="Select dashboard mode"]', 'live')
-  await waitText('[data-testid="paper-cash"]', '$1000.00')
+  await waitText('[data-testid="paper-cash"]', '$100000.00')
   await waitFor(async()=>evaluate(`[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Add indicator' && !b.disabled)`),'ready live indicator panel')
   assert.ok(await evaluate(`document.querySelector('[data-testid="market-chart"] canvas')===window.__fullChartCanvas`),'full Replay/Live retains original chart canvas')
   await fill('[aria-label="Indicator name"]', 'Fast SMA')
@@ -508,85 +517,8 @@ async function main() {
   assert.equal((await state()).fills, 0, 'provider failure creates no fill')
   log('Provider HTTP 503 produced visible ineligible analysis; no fill')
 
-  await fill('[aria-label="Automation order size"]', '4')
-  await clickButton('Start paper automation')
-  await waitText('.decision-panel', 'Paper automation: running')
-  await appendCandle(33, 13)
-  await waitText('[data-testid="automation-trace"]', 'pending', 30000)
-  await fill('[aria-label="Next observed price"]', '100')
-  await clickButton('Supply observed price')
-  await waitText('[data-testid="paper-cash"]', '$600.00')
-  await waitText('[data-testid="paper-shares"]', '4')
-  assert.equal((await state()).fills, 1)
-  log('Approved buy 4 filled at $100: $600 cash, 4 shares')
-
-  await fill('[aria-label="Automation order size"]', '1')
-  await clickButton('Update order size')
-  await waitFor(async () => {
-    const response = await fetch(`http://127.0.0.1:${backendPort}/api/paper-automation?symbol=AAPL&timeframe=1m`)
-    return (await response.json()).order_size === 1
-  }, 'updated order size 1')
-  await appendCandle(34, 8)
-  await waitFor(async () => (await value('[data-testid="automation-trace"]'))?.includes('14:34:00Z')
-    && (await value('[data-testid="automation-trace"]'))?.includes('pending'), 'sale order', 30000)
-  await fill('[aria-label="Next observed price"]', '110')
-  await clickButton('Supply observed price')
-  await waitText('[data-testid="paper-cash"]', '$710.00')
-  await waitText('[data-testid="paper-shares"]', '3')
-  await waitText('[data-testid="paper-realized"]', '$10.00')
-  await waitText('[data-testid="paper-unrealized"]', '$30.00')
-  const afterSale = await state()
-  assert.deepEqual([afterSale.cash, afterSale.shares, afterSale.realized,
-    afterSale.unrealized, afterSale.fills], [710, 3, 10, 30, 2])
-  log('Approved sell 1 filled at $110: $710 cash, 3 shares')
-
-  await appendCandle(35, 14)
-  await waitFor(async () => (await value('[data-testid="automation-trace"]'))?.includes('14:35:00Z')
-    && (await value('[data-testid="automation-trace"]'))?.includes('skipped'), 'reviewer veto', 30000)
-  assert.equal((await state()).fills, 2, 'veto adds no fill')
-  log('Reviewer veto recorded as skipped; fill count stayed 2')
-
-  await appendCandle(36, 7)
-  await waitFor(async () => (await value('[data-testid="automation-trace"]'))?.includes('14:36:00Z')
-    && (await value('[data-testid="automation-trace"]'))?.includes('pending'), 'close order', 30000)
-  await fill('[aria-label="Next observed price"]', '105')
-  await clickButton('Supply observed price')
-  await waitText('[data-testid="paper-cash"]', '$1025.00')
-  await waitText('[data-testid="paper-shares"]', '0')
-  await waitText('[data-testid="paper-realized"]', '$25.00')
-  await waitText('[data-testid="paper-unrealized"]', '$0.00')
-  let final = await state()
-  assert.deepEqual([final.cash, final.shares, final.realized, final.unrealized, final.fills],
-    [1025, 0, 25, 0, 3])
-  log('Approved close 3 filled at $105: $1,025 cash, 0 shares, $25 realized, $0 unrealized')
-
-  await appendCandle(36, 7)
-  const callsBeforeDuplicate = providerHarness.requests.length
-  await sleep(6000)
-  final = await state()
-  assert.equal(final.fills, 3, 'duplicate candle adds no fill')
-  assert.equal(final.orders, 3, 'duplicate candle adds no order')
-  assert.equal(providerHarness.requests.length, callsBeforeDuplicate,
-    'duplicate candle makes no model call')
-  await clickButton('Stop paper automation')
-  await waitText('.decision-panel', 'Paper automation: stopped')
-  const callsBeforeStopCandle = providerHarness.requests.length
-  await appendCandle(37, 14)
-  await waitFor(async () => {
-    const response = await fetch(`http://127.0.0.1:${backendPort}/api/history?symbol=AAPL&timeframe=1m`)
-    const history = await response.json()
-    return history.candles.some((candle) => candle.timestamp === '2026-11-09T14:37:00Z')
-  }, 'post-Stop candle in backend history')
-  await sleep(6000)
-  final = await state()
-  assert.equal(final.fills, 3, 'post-stop candle adds no fill')
-  assert.equal(final.orders, 3, 'post-stop candle adds no order')
-  assert.equal(providerHarness.requests.length, callsBeforeStopCandle,
-    'post-stop candle makes no model call')
-  assert.equal(providerHarness.state.error, undefined, 'provider payload assertions passed')
-  assert.deepEqual(final.automation.map((item) => [item.candle_utc.slice(11, 16), item.status]),
-    [['14:33', 'filled'], ['14:34', 'filled'], ['14:35', 'skipped'], ['14:36', 'filled']])
-  log('Duplicate and post-Stop candles made no extra order or fill')
+  await paperSessionChecks({ evaluate, fill, clickButton, waitFor, waitText, value, pageCdp,
+    state, appendCandle, evidenceRoot, database, runPython, log })
   await continuousSessionChecks()
   log(`PASS browser=Chrome backend=FastAPI UI=Vue SQLite=isolated provider=stubbed calls=${providerHarness.requests.length}`)
 }
@@ -653,7 +585,7 @@ async function strategyChecks(harness) {
   assert.deepEqual(agreement.pair,{fast_id:Number(ids['Strategy fast']),slow_id:Number(ids['Strategy slow'])})
   await waitText('[data-testid="strategy-markers"]','markers: 2')
   await waitFor(async()=>evaluate(`window.__strategyLabels.includes('SMA upward')`),'painted upward chart marker')
-  await fill('[aria-label="Strategy order size"]','1000')
+  await fill('[aria-label="Strategy order size"]','1000000')
   await clickButton('Apply strategy preview')
   await waitText('[data-testid="strategy-action"]','cash does not cover')
   await fill('[aria-label="Strategy order size"]','2')
@@ -686,7 +618,7 @@ async function strategyChecks(harness) {
   assert.equal(chartState.same,true,'Replay/Live preserves the chart canvas DOM')
   assert.ok(chartState.width>600 && chartState.height>=460 && chartState.height<=760,'chart remains within the layout bounds')
   const account=await state()
-  assert.deepEqual([account.cash,account.shares,account.orders,account.fills],[1000,0,0,0])
+  assert.deepEqual([account.cash,account.shares,account.orders,account.fills],[null,0,0,0])
   assert.equal(harness.requests.length,0,'preview makes no model calls')
   log(`Shared Python: explicit 1/2 pair ignores third SMA; chart and frozen assessment both return upward/13/11; UI shows buy 2. Invalid reverse pair/cash/stale response guards pass. Arrows painted; no trades. Evidence: ${evidence}`)
 }
@@ -759,7 +691,7 @@ async function chatComparisonChecks(harness) {
   assert.ok((await lastText()).includes('No earlier assessment exists for this ticker and data mode in this conversation.'))
   await screenshot('05-new-chat-no-earlier')
   const account=await state()
-  assert.deepEqual([account.cash,account.shares,account.orders,account.fills],[1000,0,0,0])
+  assert.deepEqual([account.cash,account.shares,account.orders,account.fills],[null,0,0,0])
   await fs.writeFile(path.join(evidence,'observations.json'),JSON.stringify(observations,null,2))
   log(`Three exact questions in one conversation: rule only; wait/82% at 14:32; buy/91% at 14:33 compared to wait/82% at 14:32; new preview hash matches provider. New chat reports no earlier assessment. Evidence: ${evidence}`)
 }
@@ -849,7 +781,7 @@ async function chatChecks(harness) {
     previewBeforeFailure, 'tool failure does not replace the successful chart result')
   await waitText('[data-testid="decision-answer-action"]', 'wait')
   const account = await state()
-  assert.deepEqual([account.cash, account.shares, account.orders, account.fills], [1000, 0, 0, 0])
+  assert.deepEqual([account.cash, account.shares, account.orders, account.fills], [null, 0, 0, 0])
   assert.equal(harness.state.error, undefined)
   log('Tool failure is visible in chat/tool trace, leaves the synchronized wait result intact, and performs no trade')
 }
@@ -880,7 +812,7 @@ async function chartAnalysisChecks(harness) {
     assert.equal(decodePixels(preview).sha256,row.image_sha256)
     assert.equal(JSON.parse(row.snapshot_json).candles.length,200)
     const account=await state()
-    assert.deepEqual([account.cash,account.shares,account.orders,account.fills],[1000,0,0,0])
+    assert.deepEqual([account.cash,account.shares,account.orders,account.fills],[null,0,0,0])
     log(`LIVE model against labeled synthetic candles: ${JSON.stringify({decision:row.decision_id,model:row.model,reviewer_model:row.reviewer_model,answers,review:JSON.parse(row.reviewer_answers_json),python:JSON.parse(row.snapshot_json).python_crossover.signal})}`)
     log('Live answers match SQLite; decodable preview hash matches saved PNG; account unchanged')
     return
@@ -926,9 +858,9 @@ async function chartAnalysisChecks(harness) {
   await waitText('[data-testid="decision-error"]','chart changed',15000)
   assert.equal(harness.requests.length,5,'changed chart is not sent to provider')
   const account = await state()
-  assert.deepEqual([account.cash,account.shares,account.orders,account.fills],[1000,0,0,0])
+  assert.deepEqual([account.cash,account.shares,account.orders,account.fills],[null,0,0,0])
   assert.equal(harness.state.error,undefined)
-  log('Switch during snapshot rejects stale capture; account remains $1,000 / 0 shares / 0 orders / 0 fills')
+  log('Switch during snapshot rejects stale capture; no stored account; page starts $100,000 / 0 shares / 0 orders / 0 fills')
   const captureIsolation = await evaluate(`(async()=>{
     const {createCandleChart}=await import('/src/chartAdapter.js');
     const container=document.createElement('div');
@@ -1065,7 +997,9 @@ async function continuousSessionChecks() {
   await pageCdp.send('Network.enable')
   await pageCdp.send('Network.setBlockedURLs',{urls:['*/api/indicator-types','*/api/indicators?*']})
   const selectCompany=async()=>{
-    const point=await evaluate(`(()=>{const el=document.querySelector('[data-testid="watchlist-AAPL"]');el.scrollIntoView();const r=el.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`)
+    const point=await evaluate(`(()=>{const el=document.querySelector('[data-testid="watchlist-AAPL"]');
+      for(let parent=el.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
+      el.scrollIntoView();const r=el.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`)
     await pageCdp.send('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',clickCount:1})
     await pageCdp.send('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',clickCount:1})
   }

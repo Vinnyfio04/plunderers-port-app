@@ -282,6 +282,17 @@ class IndicatorStore:
             ).fetchall()
         return [self._instance(row) for row in rows]
 
+    def delete(self, indicator_id: int) -> IndicatorInstance:
+        with self._lock, self.connection:
+            instance = self.get(indicator_id)
+            self.connection.execute('DELETE FROM indicator_instances WHERE indicator_id = ?', (indicator_id,))
+        # Frozen decision/backtest JSON remains historical; only live calculation contexts expire.
+        with _sma_cache_lock:
+            for key in list(_sma_cache):
+                if key[:3] == (instance.symbol, instance.timeframe, indicator_id):
+                    del _sma_cache[key]
+        return instance
+
     @staticmethod
     def _instance(row: sqlite3.Row) -> IndicatorInstance:
         return IndicatorInstance(

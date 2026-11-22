@@ -3,11 +3,30 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 
 export async function workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButton, waitFor, waitText, value, state, evidenceRoot, log, exerciseIndicators }) {
+  const initial = await evaluate(`[...document.querySelectorAll('.workspace-sidebar > details')].map(section=>({name:section.querySelector('summary').textContent,open:section.open}))`)
+  assert.ok(initial.length > 0, 'Workspace sections exist')
+  assert.ok(initial.every(section=>!section.open), 'all Workspace sections start collapsed')
+  for (let index=0;index<initial.length;index++) {
+    await waitFor(async()=>{
+      if (await evaluate(`document.querySelectorAll('.workspace-sidebar > details')[${index}].open`)) return true
+      const point = await evaluate(`(async()=>{const summary=document.querySelectorAll('.workspace-sidebar > details')[${index}].querySelector('summary');
+        summary.scrollIntoView({block:'center'});await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        const r=summary.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+        return summary.contains(document.elementFromPoint(x,y))?{x,y}:null})()`)
+      if (!point) return false
+      for (const type of ['mousePressed','mouseReleased']) await pageCdp.send('Input.dispatchMouseEvent',{type,...point,button:'left',clickCount:1})
+      return evaluate(`document.querySelectorAll('.workspace-sidebar > details')[${index}].open`)
+    }, `opening ${initial[index].name}`)
+  }
+  await pageCdp.send('Page.reload',{ignoreCache:true})
+  await waitFor(async()=>evaluate(`document.querySelectorAll('.workspace-sidebar > details').length===${initial.length} && !document.querySelector('.indicator-form button').disabled`),'refreshed workspace ready')
+  assert.equal(await evaluate(`document.querySelectorAll('.workspace-sidebar > details[open]').length`),0,'refresh collapses every previously opened section')
   const original = await evaluate(`(()=>{const aside=document.querySelector('.workspace-sidebar');
     window.__layoutCanvas=document.querySelector('[data-testid="market-chart"] canvas');
     const sections=[...aside.children].filter(el=>el.tagName==='DETAILS');
-    const original=sections.map(el=>el.open);sections.forEach(el=>el.open=false);return original})()`)
+    return sections.map(el=>el.open)})()`)
   await pageCdp.send('Emulation.setDeviceMetricsOverride', { width: 1009, height: 871, deviceScaleFactor: 1, mobile: false })
+  const collapsedShot = await pageCdp.send('Page.captureScreenshot', { format: 'png' })
   const structure = async () => evaluate(`(()=>{const main=document.querySelector('.workspace-main'),aside=document.querySelector('.workspace-sidebar');
     return {chartLast:main.lastElementChild?.classList.contains('chart-panel'),
       toolsInSidebar:['.indicator-dock','.inspector','.feed-panel','.backtest-workspace','.attribution'].every(selector=>Boolean(aside.querySelector(selector))),
@@ -42,6 +61,7 @@ export async function workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButt
   assert.equal(await evaluate(`window.__layoutCanvas===document.querySelector('[data-testid="market-chart"] canvas')`), true)
   const directory = path.join(evidenceRoot, `workspace-sidebar-${Date.now()}`)
   await fs.mkdir(directory, { recursive: true })
+  await fs.writeFile(path.join(directory, 'workspace_collapsed_on_refresh.png'), Buffer.from(collapsedShot.data, 'base64'))
   await evaluate(`document.querySelector('.indicator-dock').scrollIntoView({block:'nearest'});window.scrollTo(0,0)`)
   let shot = await pageCdp.send('Page.captureScreenshot', { format: 'png' })
   await fs.writeFile(path.join(directory, 'indicators_in_workspace.png'), Buffer.from(shot.data, 'base64'))
@@ -61,6 +81,7 @@ export async function workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButt
   await fs.writeFile(path.join(directory, 'observed.json'), JSON.stringify({ label: 'Constructed offline browser fixture; no live Yahoo/model call.',
     desktop: { width: 1009, height: 871, chart_last: true, tools_in_sidebar: true, page_overflow: false },
     mobile: { width: 390, height: 844, chart_last: true, tools_before_chart: true, page_overflow: false },
-    indicator_create_update_sqlite_checked: exerciseIndicators, same_chart_canvas: true }, null, 2))
-  log(`Workspace layout PASS: own Indicators dropdown, chart last, desktop/mobile fit${exerciseIndicators ? ', sidebar SMA create/update 3→2 agrees with SQLite/inspector' : ''}. Evidence: ${directory}`)
+    indicator_create_update_sqlite_checked: exerciseIndicators, same_chart_canvas: true,
+    all_sections_start_collapsed:true, all_open_by_click:true, refresh_collapses_all:true }, null, 2))
+  log(`Workspace layout PASS: all sections collapse on refresh and open by click; own Indicators dropdown, chart last, desktop/mobile fit${exerciseIndicators ? ', sidebar SMA create/update 3→2 agrees with SQLite/inspector' : ''}. Evidence: ${directory}`)
 }

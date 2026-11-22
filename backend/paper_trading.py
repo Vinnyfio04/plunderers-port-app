@@ -141,7 +141,7 @@ class ExecutionRequest:
 
 
 class PaperAccount:
-    def __init__(self, database_path: str | Path, starting_cash: Any = "10000"):
+    def __init__(self, database_path: str | Path, starting_cash: Any = "10000", *, initialize_account=True):
         self.path = Path(database_path).expanduser().resolve()
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.connection = sqlite3.connect(self.path, check_same_thread=False)
@@ -154,6 +154,8 @@ class PaperAccount:
         self._lock = RLock()
         initial_cash = dollars_to_cents(starting_cash)
         now = utc_text(datetime.now(timezone.utc))
+        if not initialize_account:
+            return  # Archive access only; a new manual page account never creates a row.
         with self.connection:
             self.connection.execute(
                 """

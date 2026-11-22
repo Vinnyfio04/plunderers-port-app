@@ -1,0 +1,181 @@
+{
+  "mode": "all",
+  "label": "Offline checks with constructed market/model fixtures",
+  "node": "v25.7.0",
+  "python": "C:\\Users\\Owner\\AppData\\Local\\Programs\\Python\\Python313\\python.exe",
+  "started_at": "2026-11-20T21:19:12.965Z",
+  "steps": [
+    {
+      "name": "package-integrity",
+      "command": "C:\\Users\\Owner\\AppData\\Local\\Programs\\Python\\Python313\\python.exe",
+      "args": [
+        "-m",
+        "pip",
+        "check"
+      ],
+      "status": "passed",
+      "exit_code": 0,
+      "timeout": false,
+      "error": null,
+      "elapsed_ms": 612
+    },
+    {
+      "name": "sma-reference",
+      "command": "C:\\Users\\Owner\\AppData\\Local\\Programs\\Python\\Python313\\python.exe",
+      "args": [
+        "-m",
+        "backend.check_sma_engine"
+      ],
+      "status": "passed",
+      "exit_code": 0,
+      "timeout": false,
+      "error": null,
+      "elapsed_ms": 1205
+    },
+    {
+      "name": "paper-session",
+      "command": "C:\\Users\\Owner\\AppData\\Local\\Programs\\Python\\Python313\\python.exe",
+      "args": [
+        "-m",
+        "backend.check_paper_session"
+      ],
+      "status": "passed",
+      "exit_code": 0,
+      "timeout": false,
+      "error": null,
+      "elapsed_ms": 3798
+    },
+    {
+      "name": "page-account",
+      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [
+        "--test",
+        "scripts/check-paper-session.mjs"
+      ],
+      "status": "passed",
+      "exit_code": 0,
+      "timeout": false,
+      "error": null,
+      "elapsed_ms": 150
+    },
+    {
+      "name": "accounting",
+      "command": "C:\\Users\\Owner\\AppData\\Local\\Programs\\Python\\Python313\\python.exe",
+      "args": [
+        "-m",
+        "backend.check_accounting"
+      ],
+      "status": "passed",
+      "exit_code": 0,
+      "timeout": false,
+      "error": null,
+      "elapsed_ms": 1655
+    },
+    {
+      "name": "backtests",
+      "command": "C:\\Users\\Owner\\AppData\\Local\\Programs\\Python\\Python313\\python.exe",
+      "args": [
+        "-m",
+        "backend.check_backtests"
+      ],
+      "status": "passed",
+      "exit_code": 0,
+      "timeout": false,
+      "error": null,
+      "elapsed_ms": 4292
+    },
+    {
+      "name": "chat-memory",
+      "command": "C:\\Users\\Owner\\AppData\\Local\\Programs\\Python\\Python313\\python.exe",
+      "args": [
+        "-m",
+        "backend.check_chat_memory"
+      ],
+      "status": "passed",
+      "exit_code": 0,
+      "timeout": false,
+      "error": null,
+      "elapsed_ms": 2617
+    },
+    {
+      "name": "frontend-policy",
+      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [
+        "--test",
+        "scripts/check-sma-strategy.mjs"
+      ],
+      "status": "passed",
+      "exit_code": 0,
+      "timeout": false,
+      "error": null,
+      "elapsed_ms": 158
+    },
+    {
+      "name": "frontend-build",
+      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [
+        "C:\\Users\\Owner\\Desktop\\School Work\\5 Fall 2026\\IST 402 - Vibe Coding\\live-market-workplace\\frontend\\node_modules\\vite\\bin\\vite.js",
+        "build"
+      ],
+      "status": "passed",
+      "exit_code": 0,
+      "timeout": false,
+      "error": null,
+      "elapsed_ms": 495
+    },
+    {
+      "name": "browser-full",
+      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [
+        "scripts/smoke-test.mjs"
+      ],
+      "status": "passed",
+      "exit_code": 0,
+      "timeout": false,
+      "error": null,
+      "elapsed_ms": 98344
+    },
+    {
+      "name": "browser-strategy",
+      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [
+        "scripts/smoke-test.mjs",
+        "--strategy-only"
+      ],
+      "status": "passed",
+      "exit_code": 0,
+      "timeout": false,
+      "error": null,
+      "elapsed_ms": 24236
+    },
+    {
+      "name": "browser-chat",
+      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [
+        "scripts/smoke-test.mjs",
+        "--chat-only"
+      ],
+      "status": "passed",
+      "exit_code": 0,
+      "timeout": false,
+      "error": null,
+      "elapsed_ms": 28873
+    },
+    {
+      "name": "browser-comparison",
+      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [
+        "scripts/smoke-test.mjs",
+        "--chat-comparison-only"
+      ],
+      "status": "passed",
+      "exit_code": 0,
+      "timeout": false,
+      "error": null,
+      "elapsed_ms": 29773
+    }
+  ],
+  "completed_at": "2026-11-20T21:22:29.177Z",
+  "status": "passed",
+  "unrun": []
+}

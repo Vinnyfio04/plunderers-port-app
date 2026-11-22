@@ -100,6 +100,19 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
   let indicatorSeries = []
   let indicatorInstances = []
   let isCapturing = false
+  container.dataset.positionEntry = ''
+  let entryPrice = null
+  let entryLine = null
+  const applyPositionEntry = () => {
+    if (entryLine) candleSeries.removePriceLine(entryLine)
+    entryLine = null
+    const price = isCapturing ? null : entryPrice
+    container.dataset.positionEntry = price === null ? '' : String(price)
+    if (Number.isFinite(price) && price > 0) entryLine = candleSeries.createPriceLine({
+      price, color: '#7c3aed', lineWidth: 2, lineStyle: 2,
+      axisLabelVisible: true, title: 'Avg entry',
+    })
+  }
   let strategyMarkers = []
   let strategyMarkerKey = '[]'
   const markerPlugin = createSeriesMarkers(candleSeries, [])
@@ -149,6 +162,7 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
   }
 
   const applyIndicatorData = (instances, cutoffTime = null) => {
+    container.dataset.indicatorIds = JSON.stringify(instances.map((item) => item.indicator_id))
     const visibleTimes = new Set(candleSeries.data().map(point => point.time))
     for (const series of indicatorSeries) chart.removeSeries(series)
     indicatorSeries = instances.map((instance, index) => {
@@ -294,6 +308,10 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
             },
       )
     },
+    setPositionEntry(price) {
+      entryPrice = Number.isFinite(price) && price > 0 ? price : null
+      applyPositionEntry()
+    },
     async captureThrough(cutoffTimestamp, frozenIndicators, snapshotCandles) {
       const originalRange = chart.timeScale().getVisibleRange()
       const cutoffTime = toChartTime(cutoffTimestamp)
@@ -305,6 +323,7 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
         throw new Error('The selected cutoff is not available in the chart; recapture it.')
       }
       isCapturing = true
+      applyPositionEntry()
       try {
         // This preview pair is independent of the existing reviewed-analysis pair.
         markerPlugin.setMarkers([])
@@ -315,6 +334,7 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
         return chart.takeScreenshot(true).toDataURL('image/png')
       } finally {
         isCapturing = false
+        applyPositionEntry()
         const currentCandles = [...candlesByTime.values()].sort(
           (left, right) => left.time - right.time,
         )

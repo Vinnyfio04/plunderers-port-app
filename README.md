@@ -29,7 +29,7 @@ Assistant Chat uses the backend OpenAI Agents SDK through `POST /api/chat`. Ask 
 
 Set `OPENAI_API_KEY` privately in the backend environment and restart FastAPI for actual chat; never set a frontend key. `CHAT_MODEL` defaults to `gpt-6-luna`; `CHAT_BASE_URL` optionally overrides the Responses API endpoint (otherwise `OPENAI_BASE_URL` or the official API is used). The assessment tool reuses the existing analyst/reviewer pipeline and cannot place orders. Run `node scripts/smoke-test.mjs --chat-only` for the focused SDK/browser check: isolated SQLite, synthetic candles, deterministic SDK model, and local decision provider. It verifies rules, clarification, delayed-response rejection, synchronized assessment, and tool failure. The complete existing regression remains `node scripts/smoke-test.mjs`.
 
-The backend owns the Yahoo collector, session scheduling and SQLite recorder independently of browser tabs. The default store is `backend/data/market.db`; startup migrates the old store safely and serves indexed current candles immediately. Empty stores fetch seven calendar days of real Yahoo AAPL minute bars; existing stores reconcile an overlapping recent range in the background. The chart reconnects after backend interruptions, shows dated UTC labels and market-closed/next-open status, and appends actual next-session candles without invented overnight bars. Replay reconstructs saved observations in receipt order. CSV is available only through an explicit labeled `MARKET_CANDLE_FILE` development fixture. The expanded offline browser regression passes, including session reopening, chart capture, indicators and paper accounting. An actual regular-session Yahoo observation has **not yet** been matched through SQLite, WebSocket and the visible chart, so Part 4.1 live-streaming evidence remains pending.
+The backend owns the Yahoo collector, session scheduling and SQLite recorder independently of browser tabs. The default store is `backend/data/market.db`; startup migrates the old store safely and serves indexed current candles immediately. Empty stores fetch seven calendar days of real Yahoo AAPL minute bars; existing stores reconcile an overlapping recent range in the background. The chart reconnects after backend interruptions, shows dated UTC labels and market-closed/next-open status, and appends actual next-session candles without invented overnight bars. Replay reconstructs saved observations in receipt order. CSV is available only through an explicit labeled `MARKET_CANDLE_FILE` development fixture. The expanded offline browser regression passes, including session reopening, chart capture, indicators and account isolation. An actual regular-session Yahoo observation has **not yet** been matched through SQLite, WebSocket and the visible chart, so Part 4.1 live-streaming evidence remains pending.
 
 ## Prerequisites found on this computer
 
@@ -131,13 +131,15 @@ The dashboard shows symbol, interval, data source, source age, upstream feed sta
 
 ### Configured indicators
 
-Open **Indicators** in the left **Workspace** to create or update indicators. It is its own collapsible section, alongside SMA Strategy, Assistant Chat, Decision Analysis and Paper Trading. Candle inspection, feed status and Backtesting also live in Workspace. The chart is the last item of the main chart area; no controls or detail panels follow it. On narrow screens the Workspace tools precede the chart.
+All Workspace sections start collapsed after loading or refreshing the page; click a section heading to open it. Open **Indicators** in the left **Workspace** to create or update indicators. It is its own collapsible section, alongside SMA Strategy, Assistant Chat, Decision Analysis and Paper Trading. Candle inspection, feed status and Backtesting also live in Workspace. The chart is the last item of the main chart area; no controls or detail panels follow it. On narrow screens the Workspace tools precede the chart.
+
+Each saved indicator has **Update** and **Delete** controls. Delete removes its saved configuration and chart line. If it was selected in an applied SMA strategy, the pair and crossover markers are cleared; select a new pair to continue. Other indicators and historical assessment/backtest records are preserved. Deletion also works in Replay and persists after refreshing. `DELETE /api/indicators/{indicator_id}` returns the deleted ID, or 404 if it no longer exists.
 
 Focused layout/indicator verification: `node scripts/smoke-test.mjs --layout-only` uses temporary services/data and checks desktop/mobile fit plus SMA creation/update against SQLite. The full SmokeTest also includes the layout assertions. Read-only capture of the running workstation is available with `node scripts/backtest-workspace-evidence.mjs --layout-only`; it waits for saved candles and indicator controls and makes no indicator/order/model request.
 
 The **SMA Strategy** panel lets you explicitly select a saved fast/slow SMA pair and positive whole-share entry size, then click **Apply strategy preview**. Create or edit the SMA lengths in Configured indicators; fast must be shorter than slow. The selected pair determines upward/downward signal arrows and the preview at the inspected candle. SMAs share the candle price axis. A third SMA does not silently replace your selected pair.
 
-Preview rules: buy the configured quantity on an upward crossover while flat if the currently loaded paper account has enough cash at the inspected price; close the entire holding on a downward crossover; otherwise hold an existing position or wait while flat. There is no additional buying while already invested. Warm-up, unfinished or incompletely covered candles suppress actionable signals. Crossing means previous fast-minus-slow <= 0 then > 0 (upward), or >= 0 then < 0 (downward); equality alone is not a crossing.
+Preview rules: buy the configured quantity on an upward crossover while flat if the current page-only paper account has enough cash at the inspected price; close the entire holding on a downward crossover; otherwise hold an existing position or wait while flat. There is no additional buying while already invested. Warm-up, unfinished or incompletely covered candles suppress actionable signals. Crossing means previous fast-minus-slow <= 0 then > 0 (upward), or >= 0 then < 0 (downward); equality alone is not a crossing.
 
 This is a preview and creates no orders. It uses the current account, even when inspecting an older candle; it is not a backtest. Pair/quantity choices are page-local and scoped to the current mode/symbol/interval; saved SMA instances/lengths remain persistent. Python SMA/crossover math is shared between chart indicators, the preview, frozen assessments and backtests. An applied pair is included in the assessment snapshot; without one, the existing shortest/longest SMA selection remains the fallback. JavaScript only displays Python signals and applies the action-preview policy.
 
@@ -177,61 +179,19 @@ The repeatable non-UI calculation and restart-persistence check is:
 
 The target database must not already exist so the check cannot silently reuse earlier rows. Its inputs are labeled `TEST DATA — indicator extension verification fixture`.
 
-### Long-only paper account
+### Page-only paper trading
 
-The local paper account uses the same SQLite database as market observations and indicators. Vue shows cash, AAPL shares, order history, fill links, and rejection reasons. All Vue and future decision-agent actions call the reusable Python function `execute_paper_action` through `POST /api/paper-orders`; `GET /api/paper-account` reloads the persisted state.
+Open **Paper Trading** in Workspace. Every page starts with **$100,000 cash** and no holdings. Enter a positive whole number in **Shares**, then click **Buy** or **Sell**. Cash available, current-ticker holdings and the transaction list update together after a successful response. A purple **Avg entry** line and right price-axis label show the remaining weighted-average purchase cost; a full sale removes it. Refreshing resets cash, all positions, transactions and the line. No manual session account is stored in SQLite, browser storage or a backend account cache.
 
-Supported actions are:
+Execution is an immediate simulation at the backend's latest available one-minute close for that ticker, independent of the inspected candle and selected chart interval. The price source, UTC bar-start timestamp and cached/stale status are shown. This may be an unfinished bar's current close or an old cached close; it is not a bid/ask execution guarantee. Buy debits quantity × price; Sell credits it. Insufficient cash, overselling, non-whole quantities and unavailable prices are rejected. Double clicks are blocked while a request is pending. A failed/lost response leaves the local account unchanged; no server fill is waiting to execute. Replay is read only; use Backtesting for historical execution.
 
-- `buy`: positive whole-share quantity, accepted pending the next eligible observation;
-- `sell`: positive whole-share quantity no larger than the current long position;
-- `close`: sells the entire current position;
-- `hold`: keeps the existing position and creates no order; and
-- `wait`: stays in cash and creates no order.
+Prices use ROUND_HALF_UP to cents and the shared Python accounting engine. Multiple buys combine cost basis; partial sales remove proportional basis rounded to a cent, so average cost can change by a fraction of a cent. The final sale clears the exact remaining basis. Whole shares, cash only, no shorting, fees, spread or added slippage are assumed. Details and TradingView comparison: [paper trading guide](docs/paper-trading.md).
 
-The simulated fill rule is deliberately simple: an accepted order records the latest paper market-event marker at submission, stays pending, and fills at the first later eligible observed price for that symbol. Prices are rounded to cents and fees are zero. Live Yahoo updates, labeled fixture updates, and replay updates all enter the same paper market-event path. Replay cannot look ahead: only an observation whose replay arrival has occurred can fill an order.
+`GET /api/paper-session/quote?symbol=AAPL` reads a bounded latest-price query. `POST /api/paper-session/trade` calculates a new page state and fill without writing an account. `GET /api/paper-account` is a read-only archive of earlier records, if any. Stored-account order/automation/fixture write routes return **410**. Existing account/decision IDs and saved backtests are preserved; collection and Replay no longer drive the archived account.
 
-At fill time Python rechecks cash and shares. The account cash, position, fill row, and order status are committed in one SQLite transaction. Each fill records its order, price, source observation ID, receipt ID, paper market-event ID, and execution time. A unique stable `request_id` makes a retry return the existing order without another order or fill.
+The SMA preview uses the private page account. Saved AI assessments instead disclose a **hypothetical flat $100,000 reference**: private cash, holdings and transactions are not sent to the assistant or stored in snapshots, and the entry line is hidden during chart capture. Assessments remain advisory and cannot place a trade.
 
-The same account now keeps append-only P&L history. Buys add to the position's weighted-average cost basis. Partial sales allocate the proportional basis rounded to the nearest cent (ROUND_HALF_UP), so remaining per-share cost may change by a fractional cent; a full close removes the entire remaining basis and realizes the remainder. Every fill is valued at its fill price. A newly completed one-minute candle adds a separate valuation row while a position is open. Each row preserves cash, shares, average cost, cumulative realized P&L, unrealized P&L, total P&L, valuation time/source, and links to the underlying fill and/or stored observation. Stable event keys make fill and completed-candle reprocessing idempotent.
-
-Step 3 extracts the common integer-cent fill, money conversion, entry quote and valuation functions into `backend/accounting.py`. The SQLite paper account still uses its existing transactions, IDs and order/observation links. Account responses additionally expose integer `cash_cents`; the strategy preview compares it with the backend's `estimated_cost_cents` rather than rounding dollar values in the browser. This is an indicative price estimate; the actual later fill always rechecks cash and shares.
-
-`backend/simulation_account.py` provides a separate, in-memory `SimulationAccount` for each symbol/run. It has no database/path argument and cannot use the production account's connection. Its order IDs, cash, holdings, price events and copied valuation history belong to that instance. The backend drives this primitive and persists completed backtests through the API below; the Backtesting workspace presents those saved results. In-flight state is not restart-resumable.
-
-Both adapters use long-only whole shares, integer cents, weighted-average basis, zero fees and zero added slippage. Pending orders are processed in submission order; cash/shares are not reserved at submission and are rechecked for each fill, so a later pending order can be rejected. Close captures the currently held quantity at submission. The isolated observation adapter accepts the next delivered eligible price event; its bar adapter accepts only a subsequent open event, with no high/low/close input. Valuation marks never fill orders. Availability times must be timezone-aware and nondecreasing; equal timestamps are permitted for causally ordered events (for example, a close-time decision followed by the next bar's open at that boundary). IDs make retries idempotent; changed contents require a new event ID. Missing valuation prices remain unavailable instead of becoming zero. The historical runner enforces event ordering under the selected data-vintage/availability assumptions described below.
-
-Run `-m backend.check_accounting` with the documented Python interpreter for the known $1,000→$1,025 example, SQL/in-memory parity, cent-allocation losses, fill-time rejection, duplicate/history isolation, next-open execution and no-database-access checks. Existing paper/P&L checks and `node scripts/smoke-test.mjs` remain the integration regressions. No additional package or schema migration was needed for step 3.
-
-If an open position lacks a usable cost basis or valuation price, the dashboard labels its valuation `Unavailable` instead of treating it as zero. Earlier rows remain readable after later valuations and after the position closes.
-
-To run the tested $1,000 labeled browser fixture:
-
-```powershell
-$env:MARKET_LIVE_FEED = '0'
-$env:MARKET_PAPER_FIXTURE = '1'
-$env:PAPER_STARTING_CASH = '1000'
-$env:MARKET_DATABASE = (Join-Path (Resolve-Path 'backend').Path 'paper-browser.sqlite3')
-& 'C:\Users\Owner\AppData\Local\Programs\Python\Python313\python.exe' -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
-```
-
-Start Vue with `Set-Location frontend; npm run dev`. The fixture-only dashboard control labels every supplied price `TEST DATA — paper account browser fixture`. It is unavailable unless `MARKET_PAPER_FIXTURE=1`.
-
-The repeatable non-UI transaction, idempotency, and restart check is:
-
-```powershell
-& 'C:\Users\Owner\AppData\Local\Programs\Python\Python313\python.exe' -m backend.check_paper_account --database backend/paper-core-test.sqlite3
-```
-
-Run the deterministic P&L fixture against a new disposable database path:
-
-```powershell
-& 'C:\Users\Owner\AppData\Local\Programs\Python\Python313\python.exe' -m backend.check_pnl_history --database backend/data/pnl-check.sqlite3
-```
-
-The check starts at $1,000, exercises two completed-candle valuations between three fills, verifies a repeated event key remains one row, compares the five expected P&L states with direct SQLite, and reopens the database to prove persistence.
-
-Use a new disposable path. The check refuses to reuse an existing file.
+Verify the stateless math/API with the documented Python executable and `-m backend.check_paper_session`; run `node --test scripts/check-paper-session.mjs` for independent page/ticker state. The real-browser check is `node scripts/smoke-test.mjs --paper-only`, also included in the complete SmokeTest. Legacy ledger arithmetic remains covered by `-m backend.check_accounting`; it is independent of the new manual session.
 
 ### Backtesting backend (step 4)
 
@@ -272,46 +232,19 @@ This bounded range avoids the provider's 10,000-value JSON evidence limit, which
 
 FastAPI stores the authoritative snapshot in SQLite, loads its configured indicator instances and paper position, and calculates the fast/slow SMA crossover in Python. `POST /api/decisions` rejects a missing snapshot, mismatched symbol/interval/cutoff, invalid base64, a non-PNG payload, or an image smaller than 320×200 with an instruction to recapture.
 
-The provider request follows the [OpenAI Decisions API](https://developers.openai.com/api/reference/resources/decisions/methods/create): one user message contains `input_text`, the actual PNG as an `input_image` data URL, and the snapshot as `input_json.data`. It asks the named choice questions `action`, `crossover`, and `evidence` in one request using `gpt-6-luna`. Answers are validated by name and allowed value. Missing/refused/unreadable answers, insufficient visual evidence, or disagreement with Python make the result ineligible for automated execution. Regardless of eligibility, the feature remains advisory and does not call the paper execution function.
+The provider request follows the [OpenAI Decisions API](https://developers.openai.com/api/reference/resources/decisions/methods/create): one user message contains `input_text`, the actual PNG as an `input_image` data URL, and the snapshot as `input_json.data`. It asks the named choice questions `action`, `crossover`, and `evidence` in one request using `gpt-6-luna`. Answers are validated by name and allowed value. Missing/refused/unreadable answers, insufficient visual evidence, or disagreement with Python make the result reported as failing review. Regardless of eligibility, the feature remains advisory and does not call the paper execution function.
 
 Every successful analysis saves its PNG under the ignored local decision-capture directory and stores the snapshot ID, image hash/path, questions, answers, provider, model, and eligibility result in `decision_records`. `GET /api/decisions/{decision_id}/capture` retrieves the saved PNG.
 
-The decision route now calls an analyst and an independent reviewer once each, with `DECISION_TIMEOUT_SECONDS` (default 30 seconds) applying to each call. Both see the same saved snapshot and PNG. The reviewer also sees the analyst's actual named answers and Python's price, cash, shares, and SMA facts, and chooses `accept`, `reject_insufficient_cash`, `reject_unsupported_signal`, `reject_insufficient_evidence`, or `reject_other`. SQLite retains both outputs and model names under the same decision ID. The dashboard shows the reviewer verdict and a separate Python account/strategy check. Python requires an upward crossover and cash for one share to buy, a downward crossover and shares to sell or close, and a position-appropriate hold or wait. A rejected, missing, timed-out, invalid, or rule-failing result is ineligible. No proposal is submitted as a paper order.
+The decision route now calls an analyst and an independent reviewer once each, with `DECISION_TIMEOUT_SECONDS` (default 30 seconds) applying to each call. Both see the same saved snapshot and PNG. The reviewer also sees the analyst's actual named answers and Python's price, hypothetical reference cash/shares, and SMA facts, and chooses `accept`, `reject_insufficient_cash`, `reject_unsupported_signal`, `reject_insufficient_evidence`, or `reject_other`. SQLite retains both outputs and model names under the same decision ID. The dashboard shows the reviewer verdict and a separate Python account/strategy check. Python requires an upward crossover and cash for one share to buy, a downward crossover and shares to sell or close, and a position-appropriate hold or wait. A rejected, missing, timed-out, invalid, or rule-failing result is ineligible. No proposal is submitted as a paper order.
 
 Run the fixed-reply review check from a fresh disposable path with `python -m backend.check_decision_review`; it creates `backend/data/decision-review-test.sqlite3` and checks three saved decisions and zero orders.
 
-For this feature's focused checks, use the selected Python executable with `-m backend.check_chart_analysis` for six offline limit/completion regressions, then `node scripts/smoke-test.mjs --decisions-only` for the real-browser capture, saved-answer, failure/recovery and chart-switch checks. Both use disposable accounts; the browser check starts/stops its own services and installed Chrome with bounded waits. It skips unrelated replay, scale and paper-automation regressions. Optional `--live-model` on that browser command makes one real analysis request (up to one analyst and one reviewer call) using an already privately loaded `OPENAI_API_KEY`; it uses labeled synthetic candles and provider usage charges apply. It does not prove live Yahoo data. Results and the single harness-readiness correction are recorded in `docs/verification.md`.
+For this feature's focused checks, use the selected Python executable with `-m backend.check_chart_analysis` for six offline limit/completion regressions, then `node scripts/smoke-test.mjs --decisions-only` for the real-browser capture, saved-answer, failure/recovery and chart-switch checks. Both use disposable databases; the browser check starts/stops its own services and installed Chrome with bounded waits. It skips unrelated replay, scale and paper-automation regressions. Optional `--live-model` on that browser command makes one real analysis request (up to one analyst and one reviewer call) using an already privately loaded `OPENAI_API_KEY`; it uses labeled synthetic candles and provider usage charges apply. It does not prove live Yahoo data. Results and the single harness-readiness correction are recorded in `docs/verification.md`.
 
-### Reviewed paper automation
+### Archived paper automation
 
-Start paper automation in Vue with a positive whole-share order size; Stop disables it and cancels its pending orders. A server-side claim reserves each `(account, strategy, symbol, interval, completed candle)` before image capture, so another tab or restart cannot analyze that candle again. Vue uses the same chart-only PNG capture and two-role decision route as the manual question. Missing chart/image or failed analysis is recorded as a skipped automation event. A manual **Ask about chart** click never calls the automation execution route.
-
-An eligible analyst action with reviewer `accept` becomes a pending paper order for the configured buy/sell size; `close` uses the full position, and `hold`/`wait` produce a `no_order` event. The existing simulator fills at the next eligible observed price after submission, with zero fees. Its transaction rechecks the automation generation, five-minute decision deadline, cash, and shares before writing the fill, balances, P&L, and decision ID. It records a skip or rejection reason otherwise. The dashboard traces the decision ID through the event, order, fill, and resulting account. Test automation requires `MARKET_PAPER_FIXTURE=1` and a separate disposable `MARKET_DATABASE`; it cannot use the default observation database.
-
-Run the deterministic integration check from a fresh disposable path:
-
-```powershell
-& 'C:\Users\Owner\AppData\Local\Programs\Python\Python313\python.exe' -m backend.check_paper_automation
-```
-
-This creates `backend/data/automation-test.sqlite3`, submits the same fixed approved decision twice, fills four shares at a labeled next price of $100 from $1,000 cash, checks a veto and Stop, and reopens SQLite. For the browser SmokeTest, use a separate `backend/data/automation-browser-final.sqlite3`, `MARKET_PAPER_FIXTURE=1`, `MARKET_LIVE_FEED=0`, `DECISION_PROVIDER=test`, and `backend/data/automation-browser-candles.csv`. Start with its two baseline rows, click Start, add the 14:32 fixture row, wait for the dashboard's decision and pending order, supply the next $100 test price, then click Stop. The observed result and direct SQLite comparison are in `docs/verification.md`. No authenticated provider response was used for the automation fill check.
-
-For a live OpenAI request, set the credential only in the backend environment:
-
-```powershell
-$env:DECISION_PROVIDER = 'openai'
-$env:OPENAI_API_KEY = '<set outside source control>'
-```
-
-Do not put the key in source, prompts, logs, screenshots, or Git. The default provider URL is `https://api.openai.com/v1`; `OPENAI_BASE_URL` is used only when intentionally pointing the same request contract at a local test double.
-
-Prepare the labeled downward-crossover fixture with one command from the project root:
-
-```powershell
-& 'C:\Users\Owner\AppData\Local\Programs\Python\Python313\python.exe' -m backend.check_decision_snapshot --database backend/data/decision-smoke.sqlite3 --captures backend/data/decision-captures-smoke
-```
-
-For the browser SmokeTest, start `backend.decision_provider_double` on port 8011, start FastAPI with `DECISION_PROVIDER=test`, `OPENAI_BASE_URL=http://127.0.0.1:8011/v1`, the disposable database above, live feed off, and `MARKET_CANDLE_FILE=prompts/data/indicator-fixture.csv`; then start Vue and click **Ask about chart** at the 14:32 UTC candle. The detailed commands and observed hashes are recorded in `docs/verification.md`.
+The manual page-only account has no automatic execution. Earlier automation/account rows remain available as historical data, but all old paper order, automation and paper-price fixture write routes return 410. An AI chart assessment never submits an order. Market fixtures for stream verification remain separate and use a disposable `MARKET_DATABASE`.
 
 ### Live candle WebSocket
 
@@ -443,9 +376,9 @@ From the project root, with the existing backend requirements and locked fronten
 node scripts/smoke-test.mjs
 ```
 
-This starts FastAPI and Vue on temporary localhost ports, waits for both, opens the installed Chrome (or Edge) in headless mode, and drives the real dashboard. It seeds a fresh SQLite account and recorded session under ignored `backend/data/smoke-runs/` and uses a local model test double with no provider credentials or Yahoo connection. The browser replays observations, creates and edits an SMA, captures a chart PNG, checks a model failure, and runs approved buy/sell/close automation with a veto, duplicate candle, and Stop. It also verifies backtest settings/results against SQLite, pending/rejected orders, pagination, a lost-response retry without duplication, and saved IDs/results across a real backend restart. A missing expected result returns a nonzero exit code. Browser and service processes close on success or failure; a failed run retains an ignored screenshot and database for diagnosis, while a passing run removes its temporary folder. Set `SMOKE_PYTHON` or `SMOKE_CHROME` to an installed executable path only if autodetection fails. This command is included in the complete local/CI sequence below.
+This starts FastAPI and Vue on temporary localhost ports, waits for both, opens the installed Chrome (or Edge) in headless mode, and drives the real dashboard. It seeds a fresh recorded market session (no stored manual account) under ignored `backend/data/smoke-runs/` and uses a local model test double with no provider credentials or Yahoo connection. The browser replays observations, creates and edits an SMA, captures a chart PNG, checks a model failure, and exercises manual Buy/Sell, quantity/cash/share guards, double clicks, failure handling, average-entry chart labels, capture privacy, mobile fit and refresh reset. It also verifies backtest settings/results against SQLite, pending/rejected orders, pagination, a lost-response retry without duplication, and saved IDs/results across a real backend restart. A missing expected result returns a nonzero exit code. Browser and service processes close on success or failure; a failed run retains an ignored screenshot and database for diagnosis, while a passing run removes its temporary folder. Set `SMOKE_PYTHON` or `SMOKE_CHROME` to an installed executable path only if autodetection fails. This command is included in the complete local/CI sequence below.
 
-Expected final fixture state: `$1,025` cash, zero shares, `$25` realized and `$0` unrealized P&L, three fills, and no extra order after Stop. The live Yahoo feed, authenticated image-model call, and two-way voice hardware check remain separate from this offline SmokeTest.
+Manual-session fixture: buy 4 at $9, buy 2 at $13, sell 1 at $13 and sell 5 at $13 ends at `$100,016` cash and zero shares with four visible transactions. Refresh restores `$100,000`, flat holdings and no transactions; SQLite has zero manual account/order/fill rows. The live Yahoo feed, authenticated image-model call, and two-way voice hardware check remain separate from this offline SmokeTest.
 
 ### Complete automated checks (step 6)
 
@@ -455,7 +388,7 @@ From the project root, run the same sequence used by GitHub Actions:
 node scripts/check-project.mjs
 ```
 
-This runs pip integrity, eight pandas-reference/batch/incremental SMA tests, eight accounting tests, eight causal backtest/API/persistence tests, SDK conversation-memory checks, seven frontend policy tests, the production build, the full browser SmokeTest, and focused strategy/chat/conversation-comparison browser checks. It reuses installed tools, forces offline test providers with no API key, uses disposable databases, stops at the first failure and returns nonzero. Logs and a JSON summary (including unrun checks on failure) remain under ignored `backend/data/check-runs/check-*/`. `--core-only` selects non-browser checks; `--browser-only` selects the four browser commands. `SMOKE_EVIDENCE_DIR` can redirect standalone browser evidence; the complete runner collects it inside that run's log directory.
+This runs pip integrity, stateless paper-session API and page-state checks, eight pandas-reference/batch/incremental SMA tests, eight accounting tests, eight causal backtest/API/persistence tests, SDK conversation-memory checks, seven frontend policy tests, the production build, the full browser SmokeTest, and focused strategy/chat/conversation-comparison browser checks. It reuses installed tools, forces offline test providers with no API key, uses disposable databases, stops at the first failure and returns nonzero. Logs and a JSON summary (including unrun checks on failure) remain under ignored `backend/data/check-runs/check-*/`. `--core-only` selects non-browser checks; `--browser-only` selects the four browser commands. `SMOKE_EVIDENCE_DIR` can redirect standalone browser evidence; the complete runner collects it inside that run's log directory.
 
 `.github/workflows/smoke-test.yml` runs this command on pushes, pull requests and manual dispatch, using Windows, Python 3.13 and Node 24. It installs the existing backend manifest and locked frontend dependencies in the temporary hosted runner, cancels superseded runs on the same ref, and retains check logs/summaries plus fixture browser evidence for seven days, including failure screenshots when present. No provider secret or production database is supplied. Local and hosted runtime/package patches can differ; a local pass is not a claim that a hosted run has executed. See [verification.md](docs/verification.md) for observed local results/current hosted-run status and the [final handoff](handoffs/current.md) for review and remaining evidence gaps.
 

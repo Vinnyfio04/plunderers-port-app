@@ -1,5 +1,30 @@
 # Plunderer's Port — current handoff
 
+## November 21 feature publication (prompt 64)
+
+Student reviewed the completed work and explicitly requested committing/pushing all changes on paper-trading-refinement. The publication includes page-only $100,000 manual trading, indicator deletion, collapsed-on-refresh Workspace sections, browser/core verification and fixture evidence. Earlier "uncommitted" notes below describe their pre-approval state. Use Git HEAD, upstream and origin branch hashes for the actual publication result; verification.md records the preflight and the conversation reports the final commit/push. No main merge or deployment is requested. The latest source build/full SmokeTest pass; hosted CI status must be checked separately after pushing.
+
+## November 20–21 collapsed Workspace (prompt 63)
+
+All nine Workspace sections now start collapsed on load/refresh, with normal manual expansion. Removed initial open flags in frontend/src/main.js; no backend/dependency/schema change or restart. Layout/browser checks now open each section and verify a real refresh closes all of them. Build, focused layout and full SmokeTest pass; final verification completed November 21 (stream fixture p95 18 ms). A pointer-layout timing issue and an old helper clicking inside a closed Watchlist were corrected without changing assertions. Evidence: docs/evidence/workspace-sidebar-1795219164886. Details are in verification.md. Prior indicator deletion and paper-trading work remain uncommitted and intact.
+
+## November 20 indicator deletion (prompt 62)
+
+Each indicator card now has a Delete button. `IndicatorStore.delete` removes only that configuration and its live SMA cache entries; `DELETE /api/indicators/{indicator_id}` returns deleted metadata or 404. No schema/dependency change. Vue removes the overlay, invalidates pending indicator loads, clears affected strategy pair/draft/markers and reports failures without optimistic deletion. Other indicators and saved assessment/backtest JSON remain unchanged. Mutating indicator controls are disabled during a save/delete.
+
+Build and `node scripts/smoke-test.mjs --layout-only` pass including real Live/Replay deletion, failure preservation, reload/SQLite checks, missing-ID 404 and historical snapshot preservation. Full `node scripts/smoke-test.mjs` also passed (stream fixture p95 112 ms); results are in verification.md. New browser checks run in both focused layout and complete SmokeTest. Synthetic before/after evidence: docs/evidence/indicator-delete-1795216692726. Workstation backend restarted as PID 9976; health, DELETE-route registration and the existing three user indicators were checked; no actual user indicators were deleted by these checks. Changes remain uncommitted alongside prompt 61 work.
+
+## November 20 paper-trading refinement (prompt 61)
+
+Current branch: `paper-trading-refinement`. Implementation is uncommitted for student review. Manual trading now uses a private page-only $100,000 account; refresh resets it. `frontend/src/paperSession.js` initializes/selects state; `main.js` owns cash, positions, transactions and request serialization. `backend/paper_session.py` reuses shared cent accounting without persistence; `/api/paper-session/quote` reads the latest 1m mark and `/trade` returns a calculation. UI shows cash, holdings, one Shares field, Buy/Sell and transaction prices/times. `chartAdapter.js` draws/removes the average-entry axis line and hides it during saved capture. Live is the app's current-data mode, not a guarantee of fresh data; cached/stale timestamps remain explicit. Replay is read only.
+
+Earlier SQL account/decision IDs and backtests are preserved. Startup creates no new paper account row; collector/Replay hooks are detached and legacy paper write routes return 410. The old account endpoint is archival only. SMA preview uses the page account; saved AI snapshots disclose a hypothetical flat $100,000 reference, not private session holdings/cash. No live trading or automatic execution.
+
+Focused verification: Python `-m backend.check_paper_session` (2 tests), Node `--test scripts/check-paper-session.mjs`, and `node scripts/smoke-test.mjs --paper-only` pass. The browser verifies four fills, average line, guards/double-click/failure, capture privacy, mobile, zero account rows and refresh reset. Final `node scripts/check-project.mjs` passed all 13 groups in one run (check-1795209552965-25048); focused paper UI also passed after final cleanup/Replay readiness correction. Evidence is in docs/evidence/paper-session-1795209458074; failures and corrections are recorded in verification.md. Start commands/dependencies are unchanged; backend was restarted (PID 25760), its health/new quote route and frontend HTTP 200 passed, and production account/decision/backtest fingerprints were unchanged. Browser refresh loads the new page account. New guide: [paper-trading.md](../docs/paper-trading.md).
+
+## Earlier project handoff (historical context)
+
+
 Updated November 20, 2026 (America/New_York). All seven approved SMA/simulation/backtesting implementation stages are complete locally. Feature b18bb1cb8cb3b572c69dbbda95d78f0658195f2d was committed/pushed to origin/workplace-chatbot after approval (prompt 59). The student then requested switching to main and merging it locally (prompt 60); no push of main is requested. Use Git HEAD/parents, branch tracking and the workflow run for final merge/publication/CI state. Earlier uncommitted notes describe pre-approval snapshots. No live brokerage execution is enabled. This status does not declare Part 4.1 live streaming complete.
 
 ## Checkout and review boundary

@@ -16,6 +16,8 @@ env.SMOKE_EVIDENCE_DIR = path.join(directory, 'evidence')
 const core = [
   ['package-integrity', python, ['-m', 'pip', 'check']],
   ['sma-reference', python, ['-m', 'backend.check_sma_engine']],
+  ['paper-session', python, ['-m', 'backend.check_paper_session']],
+  ['page-account', process.execPath, ['--test', 'scripts/check-paper-session.mjs']],
   ['accounting', python, ['-m', 'backend.check_accounting']],
   ['backtests', python, ['-m', 'backend.check_backtests']],
   ['chat-memory', python, ['-m', 'backend.check_chat_memory']],

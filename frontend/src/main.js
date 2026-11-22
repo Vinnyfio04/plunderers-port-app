@@ -3,6 +3,7 @@ import { evaluateSmaStrategy } from './smaStrategy.js'
 import { createCandleChart } from './chartAdapter.js'
 import { createHistoryCache, INITIAL_HISTORY_BARS } from './historyCache.js'
 import BacktestPanel from './BacktestPanel.js'
+import { newPaperSession, selectedAccount } from './paperSession.js'
 import brandLogo from './assets/treasure-map.png'
 import './style.css'
 
@@ -15,10 +16,6 @@ const TIMEFRAMES = [
   ['1d', 'Daily'],
 ]
 const EMPTY_REPLAY_MESSAGE = 'This selection has no recorded observations.'
-
-function newRequestId() {
-  return `paper-${Date.now()}-${Math.random().toString(16).slice(2)}`
-}
 
 function formatCandleTimestamp(timestamp) {
   const date = new Date(timestamp)
@@ -113,6 +110,7 @@ createApp({
     const indicatorWindow = ref('2')
     const indicatorError = ref('')
     const indicatorNotice = ref('')
+    const indicatorBusy = ref(false)
     const chartContextLoading = ref(true)
     const indicatorWindowDraft = ref({})
     const strategyDraft = ref({ fastId: '', slowId: '', quantity: '1' })
@@ -122,11 +120,11 @@ createApp({
     let strategyTimer = null
     let strategyAbort = null
     let strategyGeneration = 0
-    const paperAccount = ref(null)
+    const paperSession = ref(newPaperSession())
+    const paperAccount = computed(() => selectedAccount(paperSession.value, symbol.value))
+    const paperBusy = ref(false)
+    const paperQuote = ref(null)
     const paperQuantity = ref('1')
-    const paperRequestId = ref(newRequestId())
-    const paperFixturePrice = ref('100')
-    const paperValuationEventKey = ref(`fixture-candle-${Date.now()}`)
     const paperError = ref('')
     const paperNotice = ref('')
     const decisionSnapshot = ref(null)
@@ -159,18 +157,13 @@ createApp({
     let voiceCloseTimer = null
     let voiceReadyTimer = null
     let voiceGeneration = 0
-    const automation = ref(null)
-    const automationError = ref('')
-    const automationSize = ref('1')
-    const automationEvent = ref(null)
-    const automationSeen = new Set()
-    let automationTimer = null
     let chartAdapter = null
     let socket = null
     let requestGeneration = 0
     let sourceAgeBase = null
     let sourceAgeMeasuredAt = null
     let ageTimer = null
+    let quoteTimer = null
     let replayIndicatorGeneration = 0
     let reconnectTimer = null
     let reconnectDelay = 1000
@@ -185,6 +178,10 @@ createApp({
     let chatGeneration = 0
 
     const strategyContext = () => `${mode.value}|${symbol.value}|${timeframe.value}`
+    watch([paperAccount, symbol, mode], () => {
+      chartAdapter?.setPositionEntry(mode.value === 'live' ? paperAccount.value.average_cost : null)
+    }, { flush: 'post' })
+    watch([symbol, mode], () => { paperQuote.value = null; paperError.value = ''; paperNotice.value = '' })
     const strategyPreview = computed(() => evaluateSmaStrategy({
       config: strategyConfig.value?.context === strategyContext() ? strategyConfig.value : null,
       instances: indicators.value, candles: candles.value, status: candleStatusByTime.value,
@@ -253,11 +250,12 @@ createApp({
         chartAdapter?.setCandles(page.candles,false)
         status.value = `${page.candles.length} ${timeframe.value} candles · earliest available ${page.history_earliest?.slice(0,10) ?? 'unknown'} · UTC`
         if (page.candles.length) {
+          const indicatorVersion = indicatorMutationVersion
           const before = new Date(Date.parse(page.candles.at(-1).timestamp)+1000).toISOString()
           const response = await fetch(`/api/indicators?${new URLSearchParams({symbol:symbol.value,timeframe:timeframe.value,before})}`)
           if (!response.ok) throw new Error('Historical indicator values could not be loaded')
           const payload = await response.json()
-          if (generation===requestGeneration) { indicators.value=payload.instances; chartAdapter?.setIndicators(indicators.value) }
+          if (generation===requestGeneration && indicatorVersion===indicatorMutationVersion) { indicators.value=payload.instances; chartAdapter?.setIndicators(indicators.value) }
         }
       } catch (failure) { if(generation===requestGeneration) error.value=failure.message }
       finally { olderLoading = false }
@@ -385,9 +383,8 @@ createApp({
       return { snapshot, imageDataUrl, frozenSymbol, frozenInterval, frozenCutoff, generation, indicatorVersion }
     }
 
-    const analyzeCandle = async (selected, automated = false) => {
+    const analyzeCandle = async (selected) => {
       if (decisionLoading.value || chatLoading.value) {
-        if (automated) throw new Error('Another chart analysis is already running.')
         return
       }
       decisionError.value = ''
@@ -423,7 +420,6 @@ createApp({
       } catch (requestError) {
         decisionError.value = requestError.name === 'TimeoutError'
           ? 'Chart analysis timed out. Check the backend connection, then try again.' : requestError.message
-        if (automated) throw requestError
       } finally {
         decisionLoading.value = false
       }
@@ -690,95 +686,6 @@ createApp({
       }
     }
 
-    const loadAutomation = async () => {
-      const query = new URLSearchParams({ symbol: symbol.value, timeframe: timeframe.value })
-      const response = await fetch(`/api/paper-automation?${query}`)
-      if (response.ok) {
-        automation.value = await response.json()
-        automationEvent.value = automation.value.events?.[0] ?? null
-      }
-    }
-
-    const setAutomation = async (enabled) => {
-      automationError.value = ''
-      try {
-        const response = await fetch('/api/paper-automation', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ symbol: symbol.value, timeframe: timeframe.value,
-            enabled, order_size: Number(automationSize.value) }),
-        })
-        const result = await response.json()
-        if (!response.ok) throw new Error(result.detail || 'Automation control failed.')
-        automation.value = result
-        if (enabled) {
-          for (const [timestamp, state] of Object.entries(candleStatusByTime.value)) {
-            if (state.interval_ended) automationSeen.add(`${symbol.value}|${timeframe.value}|${timestamp}`)
-          }
-        }
-      } catch (error) { automationError.value = error.message }
-    }
-
-    const automateCompleted = async (candle) => {
-      const config = automation.value
-      if (!config?.enabled || mode.value !== 'live') return
-      const key = `${symbol.value}|${timeframe.value}|${candle.timestamp}`
-      if (automationSeen.has(key)) return
-      automationSeen.add(key)
-      const frozen = { symbol: symbol.value, timeframe: timeframe.value,
-        cutoff: candle.timestamp, generation: config.generation }
-      try {
-        const claimResponse = await fetch('/api/paper-automation/claim', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(frozen),
-        })
-        const claim = await claimResponse.json()
-        if (!claimResponse.ok) throw new Error(claim.detail || 'Candle claim failed.')
-        if (!claim.claimed) {
-          automationEvent.value = claim.event
-          return
-        }
-        const decision = await analyzeCandle(candle, true)
-        const response = await fetch('/api/paper-automation/execute', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...frozen, decision_id: decision.decision_id }),
-        })
-        const result = await response.json()
-        if (!response.ok) throw new Error(result.detail || 'Automation submission failed.')
-        automationEvent.value = result.event
-        paperAccount.value = result.account
-        await loadAutomation()
-      } catch (error) {
-        automationError.value = error.message
-        const response = await fetch('/api/paper-automation/skip', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...frozen, reason: error.message }),
-        })
-        if (response.ok) automationEvent.value = (await response.json()).event
-        await loadAutomation()
-      }
-    }
-
-    const pollAutomation = async () => {
-      if (!automation.value?.enabled || mode.value !== 'live') return
-      const query = new URLSearchParams({ symbol: symbol.value, timeframe: timeframe.value })
-      const response = await fetch(`/api/history?${query}`)
-      if (!response.ok) return
-      const history = await response.json()
-      for (const candle of history.candles ?? []) {
-        const state = history.status?.find((item) => item.timestamp === candle.timestamp)
-        if (!state?.interval_ended) continue
-        const key = `${symbol.value}|${timeframe.value}|${candle.timestamp}`
-        if (!automationSeen.has(key)) {
-          candleStatusByTime.value = { ...candleStatusByTime.value, [candle.timestamp]: state }
-          replaceOrAppendCandle(candle)
-          await loadIndicators()
-          await automateCompleted(candle)
-        }
-      }
-      await loadAutomation()
-      await loadPaperAccount()
-    }
-
     const connectCandleStream = (generation) => {
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer)
       reconnectTimer = null
@@ -845,9 +752,6 @@ createApp({
           status.value = candles.value.length ? `${candles.value.length} ${timeframe.value} candles · UTC` : 'Recent history unavailable · retrying'
           if (candles.value.length) error.value = ''
           chartAdapter?.setCandles(candles.value)
-          for (const item of message.status) {
-            if (item.interval_ended) automationSeen.add(`${symbol.value}|${timeframe.value}|${item.timestamp}`)
-          }
           chartAdapter?.setIndicators(indicators.value)
           return
         }
@@ -865,21 +769,17 @@ createApp({
           lastWatermark = message.watermark ?? lastWatermark
           if (!followingLatest && message.candle.timestamp > candles.value.at(-1)?.timestamp) return
           if (candles.value.length && message.candle.timestamp < candles.value[0].timestamp) return
-          const priorLatest = candles.value.at(-1)?.timestamp
           liveCandleSource.value = message.source
           lastLiveCandleTime.value = message.candle.timestamp
-          const wasEnded = candleStatusByTime.value[message.candle.timestamp]?.interval_ended
           completion.value = message.completion
           candleStatusByTime.value = {
             ...candleStatusByTime.value,
             [message.candle.timestamp]: message.completion,
           }
           replaceOrAppendCandle(message.candle)
-          if (message.completion?.interval_ended && !wasEnded && (!priorLatest || message.candle.timestamp >= priorLatest)
-              && (!message.market || message.market.status === 'open')) automateCompleted(message.candle)
           status.value = `${candles.value.length} ${timeframe.value} candles · UTC`
           loadIndicators(generation).catch((failure) => { indicatorError.value = failure.message })
-          loadPaperAccount()
+          refreshPaperQuote()
         }
       })
       activeSocket.addEventListener('error', () => {
@@ -921,6 +821,7 @@ createApp({
     const evaluateReplayIndicators = async () => {
       if (mode.value !== 'replay') return
       const generation = ++replayIndicatorGeneration
+      const version = indicatorMutationVersion
       const response = await fetch('/api/indicators/evaluate', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ symbol: symbol.value, timeframe: timeframe.value,
@@ -928,14 +829,16 @@ createApp({
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.detail || 'Replay indicators could not be calculated.')
-      if (generation !== replayIndicatorGeneration || mode.value !== 'replay') return
+      if (generation !== replayIndicatorGeneration || mode.value !== 'replay' || version !== indicatorMutationVersion) return
       indicators.value = result.instances
       chartAdapter?.setIndicators(indicators.value)
     }
 
     const createIndicator = async (event) => {
-      indicatorMutationVersion += 1
       event.preventDefault()
+      if (indicatorBusy.value) return
+      indicatorBusy.value = true
+      indicatorMutationVersion += 1
       indicatorError.value = ''
       indicatorNotice.value = ''
       const windowSize = Number(indicatorWindow.value)
@@ -965,10 +868,12 @@ createApp({
         indicatorName.value = ''
       } catch (requestError) {
         indicatorError.value = requestError.message
-      }
+      } finally { indicatorBusy.value = false }
     }
 
     const updateIndicator = async (instance) => {
+      if (indicatorBusy.value) return
+      indicatorBusy.value = true
       indicatorMutationVersion += 1
       indicatorError.value = ''
       indicatorNotice.value = ''
@@ -984,85 +889,83 @@ createApp({
         else chartAdapter?.setIndicators(indicators.value)
         indicatorNotice.value = `${instance.name} window updated.`
       } catch (failure) { indicatorError.value = failure.message }
+      finally { indicatorBusy.value = false }
     }
 
-    const loadPaperAccount = async () => {
+    const deleteIndicator = async (instance) => {
+      if (indicatorBusy.value) return
+      indicatorBusy.value = true
+      indicatorMutationVersion += 1
+      replayIndicatorGeneration += 1
+      indicatorError.value = ''
+      indicatorNotice.value = ''
+      const context = strategyContext()
       try {
-        const response = await fetch(`/api/paper-account?symbol=${encodeURIComponent(symbol.value)}`)
-        if (!response.ok) throw new Error('Paper account could not be loaded')
-        paperAccount.value = await response.json()
-      } catch (requestError) {
-        paperError.value = requestError.message
+        const response = await fetch(`/api/indicators/${instance.indicator_id}`, { method: 'DELETE' })
+        const result = await response.json()
+        if (!response.ok) throw new Error(result.detail || 'Indicator could not be deleted.')
+        indicatorMutationVersion += 1
+        replayIndicatorGeneration += 1
+        const id = String(instance.indicator_id)
+        indicators.value = indicators.value.filter((item) => String(item.indicator_id) !== id)
+        delete indicatorWindowDraft.value[instance.indicator_id]
+        if ([strategyConfig.value?.fastId, strategyConfig.value?.slowId].some((value) => String(value) === id)) {
+          strategyConfig.value = null
+          strategySignals.value = null
+          strategyError.value = 'A selected SMA was deleted. Select a new pair and apply the preview.'
+        }
+        for (const key of ['fastId', 'slowId']) {
+          if (String(strategyDraft.value[key]) === id) strategyDraft.value[key] = ''
+        }
+        chartAdapter?.setIndicators(indicators.value)
+        if (context === strategyContext()) indicatorNotice.value = `${instance.name} deleted.`
+        else {
+          await loadIndicators()
+          if (mode.value === 'replay') await evaluateReplayIndicators()
+        }
+      } catch (failure) {
+        if (context === strategyContext()) indicatorError.value = failure.message
+      } finally { indicatorBusy.value = false }
+    }
+
+    // This refreshes a public quote, never restores an account.
+    let quoteGeneration = 0
+    const refreshPaperQuote = async () => {
+      const generation = ++quoteGeneration
+      const ticker = symbol.value
+      if (mode.value !== 'live') { paperQuote.value = null; return }
+      try {
+        const response = await fetch(`/api/paper-session/quote?symbol=${encodeURIComponent(ticker)}`, { signal: AbortSignal.timeout(10000) })
+        if (!response.ok) throw new Error('Price unavailable')
+        const result = await response.json()
+        if (generation === quoteGeneration && ticker === symbol.value && mode.value === 'live') paperQuote.value = result.quote
+      } catch {
+        if (generation === quoteGeneration) paperQuote.value = null
       }
     }
-
-    const submitPaperAction = async (action) => {
+    const submitPaperAction = async (side) => {
+      if (paperBusy.value) return
       paperError.value = ''
       paperNotice.value = ''
-      try {
-        const response = await fetch('/api/paper-orders', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            request_id: paperRequestId.value,
-            symbol: symbol.value,
-            action,
-            quantity: Number(paperQuantity.value),
-          }),
-        })
-        const payload = await response.json()
-        if (!response.ok) throw new Error(payload.detail || 'Paper action failed')
-        paperAccount.value = payload.account
-        paperNotice.value = payload.result.message
-      } catch (requestError) {
-        paperError.value = requestError.message
+      if (mode.value !== 'live') { paperError.value = 'Replay is read only.'; return }
+      if (!/^\d+$/.test(paperQuantity.value) || !Number.isSafeInteger(Number(paperQuantity.value)) || Number(paperQuantity.value) < 1) {
+        paperError.value = 'Shares must be a positive whole number.'; return
       }
-    }
-
-    const supplyPaperPrice = async () => {
-      paperError.value = ''
-      paperNotice.value = ''
+      const ticker = symbol.value
+      paperBusy.value = true
       try {
-        const response = await fetch('/api/paper-fixture-price', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            symbol: symbol.value,
-            price: Number(paperFixturePrice.value),
-          }),
+        const response = await fetch('/api/paper-session/trade', { method: 'POST',
+          headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15000),
+          body: JSON.stringify({ symbol: ticker, side, quantity: Number(paperQuantity.value), data_mode: mode.value,
+            state: { cash_cents: paperSession.value.cash_cents, positions: paperSession.value.positions } }),
         })
-        const payload = await response.json()
-        if (!response.ok) throw new Error(payload.detail || 'Fixture price failed')
-        paperAccount.value = payload.account
-        paperNotice.value = `${payload.source}: $${Number(paperFixturePrice.value).toFixed(2)} arrived.`
-      } catch (requestError) {
-        paperError.value = requestError.message
-      }
-    }
-
-    const supplyPaperValuation = async () => {
-      paperError.value = ''
-      paperNotice.value = ''
-      try {
-        const response = await fetch('/api/paper-fixture-valuation', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            symbol: symbol.value,
-            price: Number(paperFixturePrice.value),
-            event_key: paperValuationEventKey.value,
-          }),
-        })
-        const payload = await response.json()
-        if (!response.ok) throw new Error(payload.detail || 'Fixture valuation failed')
-        paperAccount.value = payload.account
-        paperNotice.value = payload.pnl_row
-          ? `${payload.source}: ${formatMoney(payload.pnl_row.price)} recorded.`
-          : 'No P&L row was recorded because there is no open position.'
-        paperValuationEventKey.value = `fixture-candle-${Date.now()}`
-      } catch (requestError) {
-        paperError.value = requestError.message
-      }
+        const result = await response.json()
+        if (!response.ok) throw new Error(result.detail || 'Trade failed; account unchanged.')
+        paperSession.value = { ...result.state, transactions: [...paperSession.value.transactions, result.fill] }
+        paperNotice.value = `${side === 'buy' ? 'Bought' : 'Sold'} ${result.fill.quantity} ${ticker} at ${formatMoney(result.fill.price)}.`
+      } catch (failure) {
+        paperError.value = `${failure.message} No local trade was applied.`
+      } finally { paperBusy.value = false; refreshPaperQuote() }
     }
 
     const loadDashboard = async (nextTimeframe) => {
@@ -1134,9 +1037,6 @@ createApp({
         }
         completion.value = historyResponse.status[historyResponse.status.length - 1]
         resetChart(history, historyResponse.status)
-        for (const item of historyResponse.status) {
-          if (item.interval_ended) automationSeen.add(`${symbol.value}|${timeframe.value}|${item.timestamp}`)
-        }
         status.value = history.length ? `${history.length} ${historyResponse.timeframe} candles · UTC`
           : 'No recorded candles · waiting for feed'
         if (historyResponse.live_feed_enabled === false) {
@@ -1155,8 +1055,7 @@ createApp({
         loadIndicators(generation)
           .catch((failure) => { if (generation === requestGeneration) indicatorError.value = `Indicator configuration could not be loaded: ${failure.message}` })
           .finally(() => { if (generation === requestGeneration) chartContextLoading.value = false })
-        loadPaperAccount().catch((failure) => { paperError.value = failure.message })
-        loadAutomation().catch((failure) => { automationError.value = failure.message })
+        refreshPaperQuote().catch((failure) => { paperError.value = failure.message })
       } catch (requestError) {
         if (generation === requestGeneration) {
           error.value = `${requestError.message}. Retrying recent history; check that FastAPI is running.`
@@ -1298,7 +1197,7 @@ createApp({
           }
           status.value = `Replay ${message.sequence} of ${message.total}`
           evaluateReplayIndicators().catch((failure) => { indicatorError.value = failure.message })
-          loadPaperAccount()
+          refreshPaperQuote()
           return
         }
         if (message.type === 'replay_complete') {
@@ -1332,7 +1231,7 @@ createApp({
           sourceAgeSeconds.value = sourceAgeBase + (Date.now() - sourceAgeMeasuredAt) / 1000
         }
       }, 1000)
-      automationTimer = window.setInterval(() => { pollAutomation().catch((error) => { automationError.value = error.message }) }, 5000)
+      quoteTimer = window.setInterval(refreshPaperQuote, 5000)
     })
 
     onBeforeUnmount(() => {
@@ -1347,7 +1246,7 @@ createApp({
       socket?.close()
       chartAdapter?.destroy()
       if (ageTimer !== null) window.clearInterval(ageTimer)
-      if (automationTimer !== null) window.clearInterval(automationTimer)
+      window.clearInterval(quoteTimer)
     })
 
     return () => {
@@ -1424,7 +1323,7 @@ createApp({
                   onInput: (event) => { indicatorWindow.value = event.target.value },
                 }),
               ]),
-              h('button', { class: 'replay-button', type: 'submit', disabled: chartContextLoading.value }, 'Add indicator'),
+              h('button', { class: 'replay-button', type: 'submit', disabled: chartContextLoading.value || indicatorBusy.value }, 'Add indicator'),
             ]),
             indicatorError.value
               ? h('p', { class: 'error', role: 'alert', 'data-testid': 'indicator-error' }, indicatorError.value)
@@ -1448,8 +1347,12 @@ createApp({
                     } },
                   }),
                 ]),
-                h('button', { type: 'button', class: 'replay-button',
-                  onClick: () => updateIndicator(instance) }, `Update ${instance.name}`),
+                h('div', { class: 'indicator-card-actions' }, [
+                  h('button', { type: 'button', class: 'replay-button', disabled: indicatorBusy.value,
+                    onClick: () => updateIndicator(instance) }, `Update ${instance.name}`),
+                  h('button', { type: 'button', class: 'indicator-delete', disabled: indicatorBusy.value,
+                    'aria-label': `Delete ${instance.name}`, onClick: () => deleteIndicator(instance) }, `Delete ${instance.name}`),
+                ]),
               ])
             })),
           ])
@@ -1485,162 +1388,42 @@ createApp({
         h('p', { 'data-testid': 'strategy-markers' }, `Chart crossover markers: ${preview.markers.length}; arrows are signals, not fills.`),
         h('p', paperAccount.value
           ? `Preview uses the currently loaded paper account: cash ${formatMoney(paperAccount.value.cash)}, ${paperAccount.value.shares} shares. Selecting an older candle does not reconstruct a historical account.`
-          : 'Loading the current paper account…'),
+          : 'The page account starts with $100,000.'),
         h('p', { class: 'sidebar-note' }, 'Preview only; applies no orders. Python computes the chart SMAs and crossover signals from completed, fully covered candles. Pair selection is local to this page; saved SMA lengths persist. Chart assessments use this pair when it is applied.'),
       ])
 
       const account = paperAccount.value
       const paperPanel = h('section', { class: 'paper-panel', 'aria-labelledby': 'paper-title' }, [
-        h('div', { class: 'paper-heading' }, [
-          h('div', [
-            h('p', { class: 'eyebrow' }, 'Long-only simulation'),
-            h('h2', { id: 'paper-title' }, 'Paper account'),
-          ]),
-          h('p', account?.fill_rule ?? 'Loading paper account…'),
+        h('p', { class: 'eyebrow' }, 'Page-only simulation'),
+        h('h2', { id: 'paper-title' }, 'Paper trading'),
+        h('p', 'Start with $100,000. Refresh this page to reset. Nothing in this account is saved.'),
+        h('dl', { class: 'account-summary' }, [
+          detailItem('Cash available', formatMoney(account.cash), 'paper-cash'),
+          detailItem(`${symbol.value} shares held`, account.shares, 'paper-shares'),
         ]),
-        h('div', { class: 'account-summary' }, [
-          detailItem('Cash balance', account ? `$${account.cash.toFixed(2)}` : 'Loading', 'paper-cash'),
-          detailItem('Shares held', account?.shares ?? 'Loading', 'paper-shares'),
-          detailItem('Average cost', account ? formatMoney(account.average_cost) : 'Loading', 'paper-average-cost'),
-          detailItem('Realized P&L', account ? formatMoney(account.valuation?.realized) : 'Loading', 'paper-realized'),
-          detailItem('Unrealized P&L', account ? formatMoney(account.valuation?.unrealized) : 'Loading', 'paper-unrealized'),
-          detailItem('Total P&L', account ? formatMoney(account.valuation?.total_pnl) : 'Loading', 'paper-total-pnl'),
+        h('p', { 'data-testid': 'paper-quote' }, paperQuote.value
+          ? `${formatMoney(paperQuote.value.price)} · ${paperQuote.value.timestamp} · ${paperQuote.value.source} · ${paperQuote.value.status}`
+          : 'No available price. Trading is disabled.'),
+        mode.value === 'replay' ? h('p', 'Replay is read only. Use Backtesting to simulate historical trades.') : null,
+        h('div', { class: 'paper-trade-row' }, [
+          h('label', [h('span', 'Shares'), h('input', { type: 'text', inputmode: 'numeric',
+            'aria-label': 'Paper share quantity', value: paperQuantity.value,
+            onInput: (event) => { paperQuantity.value = event.target.value } })]),
+          ...['buy', 'sell'].map((side) => h('button', { type: 'button',
+            disabled: paperBusy.value || mode.value !== 'live' || !paperQuote.value || chartContextLoading.value,
+            onClick: () => submitPaperAction(side) }, side === 'buy' ? 'Buy' : 'Sell')),
         ]),
-        account && !account.valuation?.valuation_available
-          ? h('p', { class: 'valuation-unavailable', 'data-testid': 'valuation-unavailable' },
-              account.valuation?.message ?? 'No usable valuation price is available for the open position.')
-          : null,
-        h('div', { class: 'automation-box' }, [
-          h('div', { class: 'section-subheading' }, [
-            h('h3', 'Paper automation'),
-            h('span', { class: automation.value?.enabled ? 'state-badge state-on' : 'state-badge' },
-              automation.value?.enabled ? 'Running' : 'Stopped'),
-          ]),
-          h('p', 'Approved decisions can create pending paper orders for the next observed price.'),
-          h('label', { class: 'compact-field' }, [
-            'Order size (whole shares)',
-            h('input', { type: 'number', min: '1', step: '1', value: automationSize.value,
-              'aria-label': 'Automation order size',
-              onInput: (event) => { automationSize.value = event.target.value } }),
-          ]),
-          h('div', { class: 'paper-actions' }, [
-            h('button', { type: 'button', disabled: automation?.value?.enabled || mode.value !== 'live',
-              onClick: () => setAutomation(true) }, 'Start paper automation'),
-            h('button', { type: 'button', disabled: !automation?.value?.enabled,
-              onClick: () => setAutomation(true) }, 'Update order size'),
-            h('button', { type: 'button', disabled: !automation?.value?.enabled,
-              onClick: () => setAutomation(false) }, 'Stop paper automation'),
-          ]),
-          h('p', `Account ${automation.value?.account_id ?? 1} · ${symbol.value} ${timeframe.value}`),
-          automationError.value ? h('p', { class: 'error', role: 'alert' }, automationError.value) : null,
-          automationEvent.value ? h('div', { class: 'automation-trace', 'data-testid': 'automation-trace' }, [
-            h('p', `Candle: ${automationEvent.value.candle_utc} · decision: ${automationEvent.value.decision_id ?? 'analysis failed'} · ${automationEvent.value.status}`),
-            h('p', automationEvent.value.reason ?? `Paper order: ${automationEvent.value.order_id ?? 'none'}`),
-            automationEvent.value.order_id ? h('p', `Fill: ${paperAccount.value?.orders?.find((order) => order.order_id === automationEvent.value.order_id)?.fill?.fill_id ?? 'pending'} · cash: ${paperAccount.value?.cash ?? 'loading'} · shares: ${paperAccount.value?.shares ?? 'loading'}`) : null,
-          ]) : null,
-        ]),
-        h('div', { class: 'paper-controls' }, [
-          h('label', [
-            h('span', 'Request ID'),
-            h('input', {
-              'aria-label': 'Paper request ID',
-              value: paperRequestId.value,
-              onInput: (event) => { paperRequestId.value = event.target.value },
-            }),
-          ]),
-          h('button', {
-            class: 'secondary-button',
-            type: 'button',
-            onClick: () => { paperRequestId.value = newRequestId() },
-          }, 'New request ID'),
-          h('label', [
-            h('span', 'Whole shares'),
-            h('input', {
-              'aria-label': 'Paper share quantity',
-              type: 'number',
-              step: '1',
-              value: paperQuantity.value,
-              onInput: (event) => { paperQuantity.value = event.target.value },
-            }),
-          ]),
-          h('div', { class: 'paper-actions' }, [
-            h('button', { type: 'button', onClick: () => submitPaperAction('buy') }, 'Buy'),
-            h('button', { type: 'button', onClick: () => submitPaperAction('sell') }, 'Sell'),
-            h('button', { type: 'button', onClick: () => submitPaperAction('close') }, 'Close position'),
-            h('button', { type: 'button', onClick: () => submitPaperAction('hold') }, 'Hold'),
-            h('button', { type: 'button', onClick: () => submitPaperAction('wait') }, 'Wait'),
-          ]),
-        ]),
-        account?.fixture_enabled
-          ? h('div', { class: 'fixture-price' }, [
-              h('strong', 'TEST DATA — paper account browser fixture'),
-              h('label', [
-                h('span', 'Next observed price'),
-                h('input', {
-                  'aria-label': 'Next observed price',
-                  type: 'number',
-                  step: '0.01',
-                  value: paperFixturePrice.value,
-                  onInput: (event) => { paperFixturePrice.value = event.target.value },
-                }),
-              ]),
-              h('div', { class: 'paper-actions' }, [
-                h('button', { type: 'button', onClick: supplyPaperPrice }, 'Supply observed price'),
-                h('button', { type: 'button', onClick: supplyPaperValuation }, 'Value at completed candle'),
-              ]),
-            ])
-          : null,
-        paperError.value
-          ? h('p', { class: 'error', role: 'alert', 'data-testid': 'paper-error' }, paperError.value)
-          : null,
-        paperNotice.value
-          ? h('p', { class: 'indicator-notice', 'aria-live': 'polite' }, paperNotice.value)
-          : null,
-        h('div', { class: 'order-history' }, [
-          h('h3', 'Order history'),
-          account?.orders.length
-            ? h('div', { class: 'order-list' }, account.orders.map((order) =>
-                h('article', { class: `order-card order-${order.status}` }, [
-                  h('strong', `#${order.order_id} ${order.side.toUpperCase()} ${order.quantity ?? 'invalid'} ${order.symbol}`),
-                  h('span', `${order.status} · request ${order.request_id}`),
-                  order.decision_id ? h('small', `Decision ${order.decision_id}`) : null,
-                  h('small', `Submitted ${order.submission_time}`),
-                  order.fill
-                    ? h('small', `Filled $${order.fill.price.toFixed(2)} · observation ${order.fill.observation_id} · ${order.fill.execution_time}`)
-                    : null,
-                  order.rejection_reason ? h('small', order.rejection_reason) : null,
-                ]),
-              ))
-            : h('p', 'No orders yet.'),
-        ]),
-        h('div', { class: 'pnl-history' }, [
-          h('h3', 'Profit and loss history'),
-          account?.pnl_history.length
-            ? h('div', { class: 'table-scroll' }, [
-                h('table', { 'data-testid': 'pnl-history-table' }, [
-                  h('thead', [h('tr', [
-                    'Time', 'Event', 'Price / source', 'Cash', 'Shares',
-                    'Avg cost', 'Realized', 'Unrealized', 'Total P&L',
-                  ].map((label) => h('th', { scope: 'col' }, label)))]),
-                  h('tbody', account.pnl_history.map((row) => h('tr', {
-                    'data-testid': `pnl-row-${row.pnl_id}`,
-                  }, [
-                    h('td', row.timestamp),
-                    h('td', row.event_type === 'fill'
-                      ? `Fill #${row.fill_id}${row.decision_id ? ` · ${row.decision_id}` : ''}`
-                      : 'Completed candle'),
-                    h('td', [h('strong', formatMoney(row.price)), h('small', row.valuation_source)]),
-                    h('td', formatMoney(row.cash)),
-                    h('td', String(row.shares)),
-                    h('td', formatMoney(row.average_cost)),
-                    h('td', formatMoney(row.realized)),
-                    h('td', formatMoney(row.unrealized)),
-                    h('td', formatMoney(row.total_pnl)),
-                  ]))),
-                ]),
-              ])
-            : h('p', 'No P&L events yet.'),
-        ]),
+        paperError.value ? h('p', { class: 'error', role: 'alert', 'data-testid': 'paper-error' }, paperError.value) : null,
+        paperNotice.value ? h('p', { 'aria-live': 'polite' }, paperNotice.value) : null,
+        h('p', { 'data-testid': 'paper-average-cost' }, account.shares ? `Average entry ${formatMoney(account.average_cost)} · ${symbol.value}` : 'No open position'),
+        h('h3', 'Transactions'),
+        h('div', { class: 'paper-transactions', 'data-testid': 'paper-transactions' },
+          paperSession.value.transactions.length ? [...paperSession.value.transactions].reverse().map((fill) =>
+            h('article', { class: `paper-transaction paper-${fill.side}` }, [
+              h('strong', `${fill.side === 'buy' ? 'Buy' : 'Sell'} ${fill.quantity} ${fill.symbol} · ${formatMoney(fill.price)}`),
+              h('small', `Price time ${fill.price_time} · filled ${new Date(fill.execution_time).toISOString().replace(/\.\d{3}Z$/, 'Z')}`),
+            ])) : h('p', 'No transactions this session.')),
+        h('p', { class: 'paper-assumptions' }, 'Immediate simulation at the latest available ticker price, rounded to cents. Cached prices can be stale. Whole shares, cash only, no shorting, fees or spread.'),
       ])
 
       const replayControls = mode.value === 'replay'
@@ -1653,6 +1436,7 @@ createApp({
               h('span', 'Saved symbol'),
               h('select', {
                 'aria-label': 'Select saved symbol',
+                disabled: replaySelectionLoading.value,
                 value: symbol.value,
                 onChange: (event) => applyReplaySelection(event.target.value),
               }, replaySelections.value.map((item) => h('option', { value: item.ticker }, item.ticker))),
@@ -1700,7 +1484,7 @@ createApp({
           }, decisionLoading.value ? 'Analyzing…' : 'Ask about chart'),
         ]),
         h('p', 'Analyze up to 200 completed candles through the selected cutoff. The frozen preview shows exactly what the agents see. Analysis does not place an order.'),
-        h('p', `Paper automation: ${automation.value?.enabled ? 'running' : 'stopped'} · account ${automation.value?.account_id ?? 1} · ${symbol.value} ${timeframe.value}`),
+        h('p', 'Advisory only. Assessments use a hypothetical flat $100,000 reference; your private page account is not sent or saved. Buy and Sell require your manual action.'),
         decisionError.value
           ? h('p', { class: 'error', role: 'alert', 'data-testid': 'decision-error' }, decisionError.value)
           : null,
@@ -1758,8 +1542,8 @@ createApp({
                 class: decisionResult.value.eligible_for_automation ? 'decision-eligible' : 'decision-ineligible',
                 'data-testid': 'decision-eligibility',
               }, decisionResult.value.eligible_for_automation
-                ? 'Analysis passed review. Any paper order appears in the automation trace above.'
-                : `Ineligible for automated execution: ${decisionResult.value.eligibility_reasons.join(' ')}`),
+                ? 'Analysis passed review. This assessment never places a trade.'
+                : `Assessment did not pass review: ${decisionResult.value.eligibility_reasons.join(' ')}`),
               h('p', `Paper orders unchanged during analysis: ${decisionResult.value.paper_orders_unchanged ? 'yes' : 'no'}`),
             ])
           : null,
@@ -1944,7 +1728,7 @@ createApp({
               h('span', 'WORKSPACE'),
               h('strong', mode.value === 'replay' ? 'Replay' : 'Live market'),
             ]),
-            h('details', { class: 'sidebar-section', open: true }, [
+            h('details', { class: 'sidebar-section' }, [
               h('summary', [h('span', 'Watchlist'), h('small', `${1 + replaySelections.value.length}`)]),
               watchlistPanel,
             ]),
@@ -1952,19 +1736,19 @@ createApp({
               h('summary', [h('span', 'Indicators'), h('small', `${indicators.value.length} configured`)]),
               indicatorPanel,
             ]),
-            h('details', { class: 'sidebar-section', open: true }, [
+            h('details', { class: 'sidebar-section' }, [
               h('summary', [h('span', 'SMA Strategy'), h('small', 'Preview')]),
               strategyPanel,
             ]),
-            h('details', { class: 'sidebar-section', open: true }, [
+            h('details', { class: 'sidebar-section' }, [
               h('summary', [h('span', 'Assistant Chat'), h('small', 'SDK agent')]),
               chatPanel,
             ]),
-            h('details', { class: 'sidebar-section', open: true }, [
+            h('details', { class: 'sidebar-section' }, [
               h('summary', [h('span', 'Decision Analysis'), h('small', 'Advisory')]),
               decisionPanel,
             ]),
-            h('details', { class: 'sidebar-section', open: true }, [
+            h('details', { class: 'sidebar-section' }, [
               h('summary', [h('span', 'Paper Trading'), h('small', 'Simulation')]),
               paperPanel,
             ]),
@@ -1975,7 +1759,7 @@ createApp({
                 Date.parse(candles.value.at(-1).timestamp) + ({ '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '1d': 86400 }[timeframe.value] * 1000))).toISOString() : null,
               fast: preview.fastWindow, slow: preview.slowWindow, quantity: preview.quantity,
             } }),
-            h('details', { key: 'candle-inspector', class: 'sidebar-section', open: true, 'data-testid': 'candle-inspector-dock' }, [
+            h('details', { key: 'candle-inspector', class: 'sidebar-section', 'data-testid': 'candle-inspector-dock' }, [
               h('summary', [h('span', 'Inspect a candle'), h('small', 'UTC details')]),
             h('section', { class: 'inspector', 'aria-labelledby': 'inspector-title' }, [
               h('div', { class: 'inspector-heading' }, [
@@ -2013,7 +1797,7 @@ createApp({
                 : h('p', mode.value === 'replay' ? 'Start Replay to inspect its recorded candles.' : 'Move the crosshair over a candle or choose a timestamp.'),
             ]),
             ]),
-            h('details', { key: 'feed-status', class: 'sidebar-section', open: true }, [
+            h('details', { key: 'feed-status', class: 'sidebar-section' }, [
               h('summary', [h('span', 'Feed status'), h('small', `${feedStatus.value} · ${backendSocketStatus.value}`)]),
             h('section', { class: 'feed-panel', 'aria-label': 'Feed status' }, [
               feedItem('Mode', mode.value === 'replay' ? 'Replay · read only' : 'Live', 'feed-mode'),

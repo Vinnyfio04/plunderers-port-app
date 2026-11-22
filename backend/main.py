@@ -32,7 +32,7 @@ from backend.interval_history import download as download_interval, persist as p
 from backend.database import database_path, prepare_database, DatabaseOwner
 from backend.write_coordinator import WriteCoordinator
 from backend.market_store import DEFAULT_DATABASE, MarketRecorder
-from backend.paper_trading import PaperAccount, dollars_to_cents, execute_paper_action
+from backend.paper_trading import PaperAccount, dollars_to_cents
 from backend.replay_session import ReplayEngine, RecordedSessionReader, parse_utc
 from backend.timeframe_history import (
     SUPPORTED_TIMEFRAMES,
@@ -44,6 +44,7 @@ from backend.voice import create_live_session, decision_summary, list_decision_s
 from backend.chat_agent import run_chat
 from backend.sma_engine import crossover_series
 from backend.accounting import quote_entry
+from backend.paper_session import execute_trade
 from backend.backtesting import settings as backtest_settings, run_backtest, digest as backtest_digest
 from backend.backtest_store import BacktestStore, RequestConflict, load_dataset
 
@@ -57,6 +58,7 @@ with MarketRecorder(DATABASE_PATH):
 paper_account = PaperAccount(
     DATABASE_PATH,
     os.getenv("PAPER_STARTING_CASH", "10000"),
+    initialize_account=False,
 )
 
 app = FastAPI(title="Plunderer's Port API")
@@ -66,10 +68,13 @@ writer_loop = None
 
 @app.middleware('http')
 async def serialize_mutations(request, call_next):
-    if request.method in ('POST','PUT','PATCH','DELETE') and request.url.path not in ('/api/decisions','/api/voice-sessions','/api/chat','/api/strategy-signals') and not request.url.path.startswith('/api/backtests'):
+    if request.method in ('POST', 'PUT', 'PATCH', 'DELETE') and request.url.path.startswith(('/api/paper-orders', '/api/paper-automation', '/api/paper-fixture')):
+        from fastapi.responses import JSONResponse
+        return JSONResponse(status_code=410, content={'detail': 'The stored paper account is archived. Use the page-only manual account.'})
+    if request.method in ('POST','PUT','PATCH','DELETE') and request.url.path not in ('/api/decisions','/api/voice-sessions','/api/chat','/api/strategy-signals','/api/paper-session/trade') and not request.url.path.startswith('/api/backtests'):
         return await writer.run(lambda:call_next(request))
     return await call_next(request)
-candle_hub = CandleHub(database_path=DATABASE_PATH, paper_account=paper_account)
+candle_hub = CandleHub(database_path=DATABASE_PATH)
 replay_reader = RecordedSessionReader(candle_hub.database_path)
 replay_engine = ReplayEngine(candle_hub.database_path)
 indicator_store = IndicatorStore(candle_hub.database_path)
@@ -293,10 +298,55 @@ def indicator_instances(symbol: str, timeframe: Timeframe, before=None, limit=20
 
 
 def paper_snapshot(symbol: str) -> dict[str, Any]:
+    if not paper_account.connection.execute('SELECT 1 FROM paper_accounts WHERE account_id=1').fetchone():
+        return {'archived': True, 'orders': [], 'message': 'No stored account. Manual accounts exist only in the page.'}
     return {
         **paper_account.snapshot(symbol),
-        "fixture_enabled": PAPER_FIXTURE_ENABLED,
+        "archived": True,
     }
+
+
+def session_quote(symbol):
+    """Bounded, read-only latest 1m mark; never the inspected candle or Replay cutoff."""
+    symbol = str(symbol).strip().upper()
+    if os.getenv('MARKET_CANDLE_FILE'):
+        if symbol != HISTORY_SYMBOL:
+            return None
+        history = history_result('1m', limit=1)
+        row = history['candles'][-1] if history['candles'] else None
+        if not row:
+            return None
+        price, stamp, source = row['close'], row['timestamp'], 'TEST DATA — CSV latest 1m close (bar start time)'
+    else:
+        row = paper_account.connection.execute('''SELECT close,minute_start,source FROM candles_1m
+            WHERE instrument_id=(SELECT instrument_id FROM instruments WHERE symbol=?)
+            ORDER BY minute_start DESC LIMIT 1''', (symbol,)).fetchone()
+        if not row:
+            return None
+        price, stamp, source = row['close'], datetime.fromtimestamp(row['minute_start'], timezone.utc).isoformat(), row['source'] + ' · latest 1m close (bar start time)'
+    try:
+        dollars_to_cents(price)
+        age = max(0, (datetime.now(timezone.utc) - parse_utc(stamp)).total_seconds())
+    except (ValueError, TypeError):
+        return None
+    return dict(symbol=symbol, price=price, timestamp=stamp, source=source, age_seconds=age,
+                status='Cached / stale price' if age > 180 else 'Latest available cached price')
+
+
+@app.get('/api/paper-session/quote')
+def get_session_quote(symbol: str = HISTORY_SYMBOL):
+    return {'quote': session_quote(symbol)}
+
+
+@app.post('/api/paper-session/trade')
+def trade_session(payload: dict = Body(...)):
+    try:
+        if payload.get('data_mode') != 'live':
+            raise ValueError('Replay is read only. Use Backtesting for historical simulation.')
+        symbol = str(payload.get('symbol', '')).strip().upper()
+        return execute_trade(payload.get('state'), symbol, payload.get('side'), payload.get('quantity'), session_quote(symbol))
+    except (ValueError, TypeError, KeyError) as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
 
 
 @app.get("/api/health")
@@ -391,12 +441,7 @@ def create_decision(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
             reasons.append("Reviewer skipped because the analyst reply was invalid.")
         final_check, rule_reasons = final_rule_check(snapshot, answers, reviewer_answers)
         reasons.extend(rule_reasons)
-        current_order_count = len(paper_account.snapshot(snapshot["symbol"])["orders"])
-        orders_unchanged = (
-            current_order_count == snapshot["paper_position"]["order_count"]
-        )
-        if not orders_unchanged:
-            reasons.append("Paper orders changed while analysis was running.")
+        orders_unchanged = True  # Analysis has no path to the page-only manual account.
         eligible = not reasons
         # Provider calls ran outside the write queue. Persist only the result in FIFO order.
         def save():
@@ -485,154 +530,18 @@ def get_paper_account(
 
 @app.get("/api/paper-automation")
 def get_paper_automation(symbol: str = HISTORY_SYMBOL, timeframe: str = "1m") -> dict[str, Any]:
-    return paper_account.automation_status(symbol, timeframe)
+    raise HTTPException(status_code=410, detail='Stored paper automation is archived. Trading is manual and page-only.')
 
 
-@app.post("/api/paper-automation")
-def set_paper_automation(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    try:
-        if not isinstance(payload.get("enabled"), bool):
-            raise ValueError("enabled must be true or false")
-        if payload["enabled"] and PAPER_FIXTURE_ENABLED and DATABASE_PATH == DEFAULT_DATABASE.resolve():
-            raise ValueError("Test automation requires a separate disposable MARKET_DATABASE.")
-        if payload["enabled"] and not LIVE_FEED_ENABLED and not PAPER_FIXTURE_ENABLED:
-            raise ValueError("Offline synthetic automation requires a disposable fixture account.")
-        return paper_account.set_automation(
-            symbol=str(payload.get("symbol", HISTORY_SYMBOL)),
-            interval=str(payload.get("timeframe", "1m")),
-            enabled=payload["enabled"], order_size=payload.get("order_size", 1),
-        )
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
-
-
-@app.post("/api/paper-automation/execute")
-def execute_automation_decision(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    try:
-        event = paper_account.submit_automation_decision(
-            decision_id=str(payload.get("decision_id", "")),
-            symbol=str(payload.get("symbol", "")),
-            interval=str(payload.get("timeframe", "")),
-            candle=str(payload.get("cutoff", "")),
-            generation=int(payload.get("generation", -1)),
-        )
-        return {"event": event, "account": paper_snapshot(event.get("symbol", HISTORY_SYMBOL))}
-    except (ValueError, TypeError) as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
-
-
-@app.post("/api/paper-automation/claim")
-def claim_automation_candle(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    try:
-        return paper_account.claim_automation_candle(
-            symbol=str(payload.get("symbol", "")), interval=str(payload.get("timeframe", "")),
-            candle=str(payload.get("cutoff", "")), generation=int(payload.get("generation", -1)),
-        )
-    except (ValueError, TypeError) as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
-
-
-@app.post("/api/paper-automation/skip")
-def skip_automation_analysis(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    event = paper_account.record_automation_skip(
-        symbol=str(payload.get("symbol", "")), interval=str(payload.get("timeframe", "")),
-        candle=str(payload.get("cutoff", "")),
-        reason=str(payload.get("reason", "Chart or image was unavailable."))[:500],
-        generation=int(payload.get("generation", -1)),
-    )
-    return {"event": event}
-
-
-@app.post("/api/paper-orders")
-def submit_paper_order(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    symbol = str(payload.get("symbol", HISTORY_SYMBOL)).strip().upper()
-    try:
-        result = execute_paper_action(
-            paper_account,
-            request_id=str(payload.get("request_id", "")),
-            symbol=symbol,
-            action=str(payload.get("action", "")),
-            quantity=payload.get("quantity"),
-            submitted_at=datetime.now(timezone.utc),
-        )
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
-    return {"result": result, "account": paper_snapshot(symbol)}
-
-
-@app.post("/api/paper-fixture-price")
-def supply_paper_fixture_price(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    if not PAPER_FIXTURE_ENABLED:
-        raise HTTPException(status_code=404, detail="Paper fixture input is disabled")
-    symbol = str(payload.get("symbol", HISTORY_SYMBOL)).strip().upper()
-    price = payload.get("price")
-    receipt_time = datetime.now(timezone.utc)
-    message = {
-        "id": symbol,
-        "time": int(receipt_time.timestamp() * 1000),
-        "price": price,
-        "test_data": True,
-        "test_data_label": "TEST DATA — paper account browser fixture",
-    }
-    try:
-        with MarketRecorder(DATABASE_PATH) as recorder:
-            storage = recorder.record_message(message, receipt_time, ticker=symbol)
-        processed = paper_account.process_market_observation(
-            symbol=symbol,
-            price=price,
-            observation_id=storage.observation_id,
-            receipt_id=storage.receipt_id,
-            arrival_time=receipt_time,
-            source=message["test_data_label"],
-        )
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
-    return {
-        "source": message["test_data_label"],
-        "storage": storage.to_dict(),
-        "processed_orders": processed,
-        "account": paper_snapshot(symbol),
-    }
-
-
-@app.post("/api/paper-fixture-valuation")
-def supply_paper_fixture_valuation(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
-    if not PAPER_FIXTURE_ENABLED:
-        raise HTTPException(status_code=404, detail="Paper fixture input is disabled")
-    symbol = str(payload.get("symbol", HISTORY_SYMBOL)).strip().upper()
-    price = payload.get("price")
-    event_key = str(payload.get("event_key", "")).strip()
-    if not event_key:
-        raise HTTPException(status_code=422, detail="event_key is required")
-    receipt_time = datetime.now(timezone.utc)
-    source = "TEST DATA — completed candle valuation fixture"
-    message = {
-        "id": symbol,
-        "time": int(receipt_time.timestamp() * 1000),
-        "price": price,
-        "test_data": True,
-        "test_data_label": source,
-    }
-    try:
-        with MarketRecorder(DATABASE_PATH) as recorder:
-            storage = recorder.record_message(message, receipt_time, ticker=symbol)
-        row = paper_account.record_completed_candle_valuation(
-            event_key=event_key,
-            symbol=symbol,
-            price=price,
-            event_time=receipt_time,
-            source=source,
-            observation_id=storage.observation_id,
-            receipt_id=storage.receipt_id,
-        )
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
-    return {
-        "source": source,
-        "storage": storage.to_dict(),
-        "pnl_row": row,
-        "account": paper_snapshot(symbol),
-    }
+@app.post('/api/paper-automation')
+@app.post('/api/paper-automation/execute')
+@app.post('/api/paper-automation/claim')
+@app.post('/api/paper-automation/skip')
+@app.post('/api/paper-orders')
+@app.post('/api/paper-fixture-price')
+@app.post('/api/paper-fixture-valuation')
+def archived_paper_write():
+    raise HTTPException(status_code=410, detail='Stored paper trading is archived. Use the page-only manual account.')
 
 
 @app.get("/api/replay/selections")
@@ -769,6 +678,15 @@ def update_indicator(indicator_id: int, payload: dict[str, Any] = Body(...)) -> 
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     return {"instances": indicator_instances(current.symbol, current.timeframe)}
+
+
+@app.delete('/api/indicators/{indicator_id}')
+def delete_indicator(indicator_id: int):
+    try:
+        deleted = indicator_store.delete(indicator_id)
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail='Indicator not found') from error
+    return {'deleted_id': deleted.indicator_id, 'symbol': deleted.symbol, 'timeframe': deleted.timeframe}
 
 
 @app.post("/api/indicators/evaluate")
@@ -930,32 +848,6 @@ async def replay_stream(websocket: WebSocket) -> None:
             if previous_receipt is not None:
                 delay = max(0.0, (receipt_time - previous_receipt).total_seconds())
                 await asyncio.sleep(min(delay / speed, 1.0))
-            event_price = event.get("market_price")
-            if event_price is not None:
-                await writer.run(lambda:paper_account.process_market_observation(
-                    symbol=symbol,
-                    price=event_price,
-                    observation_id=event["observation_id"],
-                    receipt_id=event["receipt_id"],
-                    arrival_time=receipt_time,
-                    source="Recorded SQLite replay",
-                ))
-            for update in event["updates"]:
-                if update["completion"]["interval_ended"]:
-                    completed = update["candle"]
-                    await writer.run(lambda:paper_account.record_completed_candle_valuation(
-                        event_key=(
-                            f"completed-candle:{symbol}:{timeframe}:"
-                            f"{completed['timestamp']}:close-cents:"
-                            f"{dollars_to_cents(completed['close'])}"
-                        ),
-                        symbol=symbol,
-                        price=completed["close"],
-                        event_time=receipt_time,
-                        source=f"Recorded SQLite replay · completed {timeframe} candle",
-                        observation_id=event["observation_id"],
-                        receipt_id=event["receipt_id"],
-                    ))
             await websocket.send_json(event)
             previous_receipt = receipt_time
 

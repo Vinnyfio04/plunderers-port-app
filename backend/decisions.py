@@ -260,7 +260,8 @@ class DecisionStore:
             instance_with_values(instance, calculation_candles, calculation_status)
             for instance in self.indicator_store.list(normalized_symbol, timeframe)
         ]
-        paper = self.paper_account.snapshot(normalized_symbol)
+        # Deliberately not the user's page account: assessments use a disclosed reference.
+        paper = dict(account_id=None, shares=0, average_cost=None, cash=100000, orders=[])
         snapshot_id = f"snap_{uuid4().hex}"
         snapshot = {
             "snapshot_id": snapshot_id,
@@ -274,6 +275,7 @@ class DecisionStore:
             },
             "candles": normalized_candles,
             "indicators": indicators,
+            "account_context": "Hypothetical flat $100,000 reference; the private page account is not included. Advisory only.",
             "paper_position": {
                 "account_id": paper["account_id"],
                 "shares": paper["shares"],

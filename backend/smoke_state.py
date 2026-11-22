@@ -18,7 +18,8 @@ def main() -> None:
         indicators = [dict(row) for row in db.execute(
             "SELECT name,settings_json FROM indicator_instances WHERE symbol='AAPL' AND timeframe='1m' ORDER BY indicator_id")]
         result = {
-            "cash": account["cash_cents"] / 100,
+            "cash": account["cash_cents"] / 100 if account else None,
+            "accounts": db.execute('SELECT COUNT(*) FROM paper_accounts').fetchone()[0],
             "shares": position["quantity"] if position else 0,
             "realized": position["realized_pnl_cents"] / 100 if position else 0,
             "unrealized": pnl["unrealized_cents"] / 100 if pnl and pnl["unrealized_cents"] is not None else None,

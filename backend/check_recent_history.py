@@ -48,14 +48,14 @@ async def check():
                 assert len(calls)==1,'rapid clicks reuse recent attempt'
             main.recent_history_attempts.clear()
             failure=dict(status='unavailable',bar_count=0,message='TEST DATA — Yahoo unavailable',candles=[],fetched=now,started=now)
-            with patch.object(main,'fetch_recent',return_value=failure):
+            with patch.object(main,'fetch_recent',return_value=failure), patch('backend.recorded_history.datetime',ClosedSessionClock):
                 assert (await selection())['candles']==[candle],'saved candles remain visible during failure'
                 await main.recent_history_tasks['AAPL']
                 result=await selection()
                 assert result['candles']==[candle] and result['history_fetch']['status']=='unavailable'
             blocked=asyncio.create_task(asyncio.sleep(10))
             try:
-                with patch.object(main,'request_interval_history',return_value=blocked), patch.object(main,'request_daily_history',return_value=blocked), patch.object(main,'request_recent_history',return_value=blocked):
+                with patch.object(main,'request_interval_history',return_value=blocked), patch.object(main,'request_daily_history',return_value=blocked), patch.object(main,'request_recent_history',return_value=blocked), patch('backend.recorded_history.datetime',ClosedSessionClock):
                     for interval in ('5m','1d'):
                         page=await asyncio.wait_for(main.history(symbol='AAPL',timeframe=interval,as_of=None,limit=500,before=None,start=None,recent=True),timeout=2)
                         assert page['candles'][0]['close']==102,'local minute aggregation appears while provider is blocked'

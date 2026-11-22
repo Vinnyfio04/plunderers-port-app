@@ -359,6 +359,9 @@ h1, h2, h3, h4, p { margin-top: 0; }
 .indicator-card label { display: flex; align-items: center; gap: .4rem; font-size: .72rem; }
 .indicator-card input { width: 68px; padding: .3rem .4rem; }
 .indicator-card button { justify-self: start; }
+.indicator-card-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.indicator-delete { padding: .45rem .65rem; border: 1px solid #e3b8bf; border-radius: 4px; color: #b22f44; background: #fff7f8; font-size: .72rem; font-weight: 700; overflow-wrap: anywhere; }
+.indicator-card-actions button:disabled { opacity: .5; cursor: default; }
 .indicator-notice { margin: .6rem 0; color: #08745f; font-size: .76rem; }
 
 .decision-panel, .paper-panel, .chat-panel { padding: .2rem .85rem 1rem; background: #fff; }
@@ -581,3 +584,17 @@ h1, h2, h3, h4, p { margin-top: 0; }
   .indicator-heading { align-items: start; flex-direction: column; }
   .indicator-form { grid-template-columns: 1fr; }
 }
+.paper-trade-row { display: flex; align-items: end; gap: 8px; margin: 12px 0; }
+.paper-trade-row label { flex: 1; min-width: 0; color: #526071; font-size: .75rem; }
+.paper-trade-row label span { display: block; margin-bottom: 5px; }
+.paper-trade-row input { width: 100%; min-width: 0; height: 40px; padding: .5rem; border: 1px solid #d7dfe7; border-radius: 5px; color: #202938; background: white; }
+.paper-trade-row button { min-height: 40px; padding: .5rem .75rem; border: 1px solid #d5dce6; border-radius: 5px; color: #253142; background: #f7f9fb; font-weight: 700; }
+.paper-trade-row button:first-of-type { color: #08745f; border-color: #089981; background: #e4f5ee; }
+.paper-trade-row button:disabled { opacity: .5; cursor: default; }
+.paper-trade-row input:focus-visible, .paper-trade-row button:focus-visible { outline: 2px solid #2962ff; outline-offset: 2px; }
+.paper-panel > h2 { font-size: .98rem; }
+.paper-panel > h3 { font-size: .85rem; }
+.paper-transactions { max-height: 280px; overflow-y: auto; }
+.paper-transaction { padding: 10px 0; border-bottom: 1px solid #e3e7ec; font-size: .8rem; }
+.paper-transaction strong, .paper-transaction small { display: block; overflow-wrap: anywhere; }
+.paper-assumptions { font-size: .85rem; color: #616a79; }
