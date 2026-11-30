@@ -1,36 +1,46 @@
-# Chart history ranges
+# Chart history ranges and loading
 
-Researched November 15, 2026. Popular platforms do not share one professional standard for history depth. TradingView uses subscription bar budgets; thinkorswim offers date ranges. This app combines a bounded chart with the history its existing Yahoo integration can actually supply. No new vendor, subscription, package or key is required.
+Reviewed November 29, 2026 against application commit `a7e31e4`. This describes configured application behavior; it does not promise that Yahoo currently returns every requested bar. [Architecture](design-pipeline.md) explains storage and [verification](verification.md) records dated results.
 
-## Primary sources
+## Configured horizons
 
-- [TradingView: historical intraday bars and limits](https://www.tradingview.com/support/solutions/43000480679-historical-intraday-data-bars-and-limits-explained/) lists 5,000 intraday bars for the basic tier, then larger paid limits up to 40,000. Daily history is not subject to those intraday limits. The app uses 5,000 as a practical browser working budget, not as a claim of equivalent provider coverage.
-- [Schwab thinkorswim: Time Charts](https://toslc.thinkorswim.com/center/howToTos/thinkManual/charts/Chart-Aggregation/Time-Charts) describes intraday date ranges through 360 days and a Max daily range. Available combinations depend on aggregation. That establishes a useful longer intraday precedent, but does not increase Yahoo's retention.
-- [Interactive Brokers: historical bars](https://www.interactivebrokers.com/docs/tws-api/doc/md/historical-bars) distinguishes request duration and bar-size constraints. Such request limits do not guarantee total available history for every instrument or account; they are not used as a Yahoo coverage promise.
-- [yfinance history implementation](https://raw.githubusercontent.com/ranaroussi/yfinance/main/yfinance/scrapers/history.py) uses an 8-day maximum request for 1-minute history, 60 days for 5/15-minute data and 730 days for hourly data. The installed yfinance 1.8.0 source was also inspected and has these branches. Provider behavior can change; failed requests keep cached data and display availability errors.
+`backend/interval_history.py` defines the current policies:
 
-## Selected ranges
+- 1m: seven calendar days, with a 5,000-bar intraday working budget.
+- 5m and 15m: 60 calendar days, with a 5,000-bar intraday working budget.
+- 1h: 730 calendar days, with a 5,000-bar intraday working budget.
+- 1d: maximum available provider history, with a 6,000-bar frontend browsing cap.
 
-- **1 minute: 7 calendar days.** Useful for recent session detail; avoids a large minute chart and leaves headroom under Yahoo's short retention. Around five full regular sessions normally fit under the chart budget.
-- **5 minutes: 60 calendar days.** Provides several weeks of intraday structure within Yahoo's fine-resolution limit.
-- **15 minutes: 60 calendar days.** Same source horizon with fewer bars and broader session context.
-- **Hourly: 730 calendar days, about two years.** Makes use of Yahoo's longer hourly retention for multi-month context. Regular-session hourly bars are aligned to the session open; the last bar may cover only 30 minutes or be shorter on an early close.
-- **Daily: maximum available provider history.** The earliest date is read from saved Yahoo results, never assumed from a listing date.
+Ranges use actual XNYS regular-session timestamps; overnight, holiday and missing bars are not invented. Daily earliest means the earliest saved/provider result, not an assumed listing date. Calendar-day horizons do not equal a guaranteed number of trading sessions. A one-minute safety margin is applied at retention boundaries; failed requests can return less or no new history without deleting cached bars.
 
-These are practical product choices informed by the sources, not a surveyed consensus of professional traders. Calendar-day windows contain only actual regular-session bars. Holidays and overnight gaps are not filled. A one-minute safety margin is applied at the provider retention boundary. The source can return less history than requested.
+The November 15 design research compared platform bar budgets/date ranges and the installed yfinance history code. These horizons are product settings, not a universal professional-trading standard or a current external subscription entitlement. External provider behavior can change independently of this code.
 
-## Storage, retrieval and live continuity
+## Startup, cache and paging
 
-Native 5m/15m/1h downloads are stored in typed `interval_candles`, keyed by instrument, interval and UTC start. Changed values append to `interval_revisions`; identical downloads add no revision. Fetch status and availability times are recorded in `interval_history_fetches`. Schema migration 4 is additive in `backend/data/market.db`; existing observations, Daily history, account IDs and recovery copies are retained.
+The UI initially requests 500 bars. After rendering, it serially prefetches local-only bounded windows for the other intervals, without extra charts/subscriptions or Yahoo backfill. One chart is reused. The Live browser cache holds at most ten recent symbol/interval entries, each capped at 500 bars including completion/source metadata; Replay is separate.
 
-On first selection the matching provider interval is downloaded in the background for its window. Subsequent recent successful downloads fetch an overlapping tail instead of the full range. Concurrent selections share one task per symbol/interval. Open-session reconciliation runs at most once per minute for displayed intervals; a cache through the most recent completed session can be reused for 24 hours when closed, with a 60-second retry throttle. History responses never wait for the provider. Initial chart windows and serial prefetch use at most 500 bars; prefetch reads local data only. An empty local result displays loading while background work finishes. Network waits remain outside the serialized database writer.
+A cached interval switch renders promptly while its matching history refresh proceeds. HTTP pages cap at 2,000 bars, and older pages/Earliest navigation use indexed cursors and configured horizons. The rendered working set retains at most 5,000 intraday or 6,000 daily bars. Scrolling/navigation does not delete older database records. These limits differ from SMA warm-up, the 200-candle assessment limit and the backtest input bounds.
 
-If an hourly request returns no bars, the downloader makes at most one fallback using Yahoo's supported `60m` spelling, with the start inside 729 days (or the narrower incremental overlap). The normal request still targets 730 days; the fallback can return slightly less at that boundary. Each request has a 10-second timeout, there is no retry loop, and successful primary responses need no fallback. Both paths retain `1h` as the application interval and use identical session/OHLCV validation and revision storage. Empty/invalid results and request failures now have useful safe messages; a failed refresh never erases saved candles.
+`history_earliest`, `history_policy`, pending fetch flags and source/failure messages identify the returned range. Empty local history shows loading while a coalesced background task requests source data. Provider waits occur outside the serialized writer; saved bars remain usable during failure. Browser/backend failure retries do not invent a tick or turn a connected socket into evidence of fresh prices.
 
-The response merges matching provider bars with existing minute aggregation by timestamp. Fully covered minute aggregates win; completed provider bars supply missing/partial historical coverage. Forming intervals use observed minutes. No provider bar is expanded into fabricated minute ticks, and source volumes are replaced rather than added. Provider `coverage_complete` describes a reported completed interval; `available_minutes=null`, `source_resolution` and `coverage_basis` distinguish it from a complete local minute capture. Missing volume remains null, not zero.
+## Native intervals and availability
 
-HTTP pages remain at most 2,000 bars. The normal chart applies the selected time horizon, exposes `history_policy` and `history_earliest`, and offers Earliest/Latest navigation. Native revision cursors update WebSocket clients; a large backfill triggers a bounded history resnapshot. The Vue working set is at most 5,000 intraday bars or 6,000 daily bars. Database records outside the browsing horizon are not deleted. Replay continues to use original receipt order, and as-of history excludes versions fetched after its cutoff. Explicit fixture/offline modes do not download history.
+The backend stores native 5m/15m/1h data in `interval_candles`, `interval_revisions` and `interval_history_fetches`; daily data uses separate daily current/revision/fetch tables. Changed values append revisions; identical imports do not. Fetch/known-at times retain availability. These are additive parts of central schema 5, preserving market audit, indicator, archived account/decision and backtest records.
+
+Initial missing native intervals are requested in the background. Recent successful refreshes fetch an overlapping tail instead of the whole horizon. Concurrent requests coalesce per symbol/interval. Open-session reconciliation uses bounded scheduling; closed-session reuse and retry throttles reduce repeated requests. The backend owns collection/reconciliation independently of browser tabs.
+
+Hourly empty results trigger at most one fallback using provider interval `60m`, with the start inside 729 days or the narrower overlap. The application interval remains `1h`; successful primary results need no fallback. Requests have bounded timeouts and validation, and failed refreshes never erase saved candles. This is an implemented recovery path, not proof of today's provider availability.
+
+Fully covered minute aggregates take precedence over matching native bars. Completed native bars supply missing/partial historical coverage. Forming intervals use observed minutes; provider bars never become fabricated minute ticks. Completion/source-resolution/coverage-basis flags distinguish the paths. A missing volume value remains null, while known zero is zero; volumes are replaced rather than double-counted.
+
+As-of reads exclude revisions/provider versions not yet available at their cutoff. A fixed-vintage historical download still cannot establish original-session knowledge. Replay uses recorded receipt order. Explicit fixture/offline settings prevent provider requests.
+
+## HTTP/WebSocket continuity
+
+HTTP history returns revision watermarks and a backend-instance ID. `/ws/candles` subscribes with these cursors, sends committed changes since the snapshot and falls back to a bounded resnapshot for old/invalid state or backend restart. Large backfills can also cause a bounded resnapshot. Source timestamps and real session gaps are retained; the chart reconnects without fabricating overnight candles.
 
 ## Verification status
 
-Research and source review are complete. No tests, builds, compile checks, endpoint assertions or browser checks were run, following the student's continuing instruction. Actual returned ranges, provider hourly alignment, migration on startup, Earliest navigation, revised-bar precedence and socket updates remain unverified for this change. See `verification.md` for activation observations and pending checks.
+The former "no tests run" note described the original November 15 planning phase and is superseded. Dated checks now cover interval backfill/revisions, hourly fallback, cache preservation during source failure, initial/prefetched switches, stale-load rejection, chart identity, desktop/mobile UTC labels, reconnect and indexed scale. Actual cached Yahoo history was compared with SQLite/API/chart in earlier runs; the complete offline browser checks use constructed feeds and separate databases.
+
+The published application passed [GitHub Actions run 44980418264](https://github.com/Vinnyfio04/plunderers-port-app/actions/runs/44980418264), including the full offline suite. [Verification](verification.md) retains failures/corrections and distinguishes actual downloads from synthetic messages. A real regular-session Yahoo message traced end-to-end into the visible chart remains pending; no fresh provider request or live streaming demonstration was performed for this documentation refresh.

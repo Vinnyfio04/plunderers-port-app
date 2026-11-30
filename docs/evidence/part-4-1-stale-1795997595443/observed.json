@@ -1,0 +1,103 @@
+{
+  "evidence_kind": "actual closed-market/stale-source observation; not a Yahoo outage and not live-stream proof",
+  "captured_at": "2026-11-30T00:13:23.066Z",
+  "mode": "stale",
+  "before": {
+    "counts": {
+      "candle_revisions": 14404,
+      "candles_1m": 4818,
+      "observations": 10977,
+      "receipts": 10990
+    },
+    "database": "C:\\Users\\Owner\\Desktop\\School Work\\5 Fall 2026\\IST 402 - Vibe Coding\\live-market-workplace\\backend\\data\\market.db",
+    "latest_candle": {
+      "close": 358.70001220703125,
+      "complete": 1,
+      "high": 358.760009765625,
+      "instrument_id": 1,
+      "low": 357.4599914550781,
+      "minute_start": 1795802340,
+      "open": 357.8500061035156,
+      "revision_id": 14403,
+      "session": "2026-11-27",
+      "source": "Yahoo minute history",
+      "source_kind": "Yahoo minute history",
+      "source_reference": "bar:5627",
+      "symbol": "AAPL",
+      "updated_ms": 1795847964344,
+      "volume": 1076185
+    },
+    "latest_receipt": {
+      "backend_receipt_time_utc": "2026-11-19T20:44:37.793262Z",
+      "day_volume": 22780107,
+      "last_size": 100,
+      "observation_id": 10977,
+      "price": 349.22,
+      "receipt_id": 10990,
+      "receipt_ms": 1795121077793,
+      "source_time_epoch_ms": 1795114916000,
+      "source_time_utc": "2026-11-19T19:01:56Z",
+      "ticker": "AAPL"
+    }
+  },
+  "after": {
+    "counts": {
+      "candle_revisions": 14404,
+      "candles_1m": 4818,
+      "observations": 10977,
+      "receipts": 10990
+    },
+    "database": "C:\\Users\\Owner\\Desktop\\School Work\\5 Fall 2026\\IST 402 - Vibe Coding\\live-market-workplace\\backend\\data\\market.db",
+    "latest_candle": {
+      "close": 358.70001220703125,
+      "complete": 1,
+      "high": 358.760009765625,
+      "instrument_id": 1,
+      "low": 357.4599914550781,
+      "minute_start": 1795802340,
+      "open": 357.8500061035156,
+      "revision_id": 14403,
+      "session": "2026-11-27",
+      "source": "Yahoo minute history",
+      "source_kind": "Yahoo minute history",
+      "source_reference": "bar:5627",
+      "symbol": "AAPL",
+      "updated_ms": 1795847964344,
+      "volume": 1076185
+    },
+    "latest_receipt": {
+      "backend_receipt_time_utc": "2026-11-19T20:44:37.793262Z",
+      "day_volume": 22780107,
+      "last_size": 100,
+      "observation_id": 10977,
+      "price": 349.22,
+      "receipt_id": 10990,
+      "receipt_ms": 1795121077793,
+      "source_time_epoch_ms": 1795114916000,
+      "source_time_utc": "2026-11-19T19:01:56Z",
+      "ticker": "AAPL"
+    }
+  },
+  "browser": {
+    "detail-date": "November 27, 2026",
+    "detail-time": "17:59:00 UTC",
+    "detail-open": "357.8500061035156",
+    "detail-high": "358.760009765625",
+    "detail-low": "357.4599914550781",
+    "detail-close": "358.70001220703125",
+    "detail-volume": "1076185 shares",
+    "market-status": "Market closed",
+    "feed-source": "Yahoo Finance",
+    "feed-age": "195257 seconds",
+    "feed-status": "market_closed",
+    "socket-status": "connected",
+    "candle-state": "Complete",
+    "history-freshness": "Yahoo recorded history: latest candle November 27, 2026 17:59:00 UTC. Market closed."
+  },
+  "checks": {
+    "local_socket_connected": true,
+    "upstream_not_live": true,
+    "source_age_visible_and_not_fresh": true,
+    "cached_sqlite_candle_visible": true
+  }
+}

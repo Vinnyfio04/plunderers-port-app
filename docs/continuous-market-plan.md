@@ -1,3 +1,11 @@
+# Historical continuous-market implementation plan
+
+Status reviewed November 29, 2026. The original November 14 plan below is retained as design history. Read [current architecture](design-pipeline.md), [history ranges](history-windows.md), [README](../README.md) and [acceptance gaps](assignment_instructions.md) for present behavior. Earlier five-day startup/2,000-bar initial-view proposals are superseded by seven calendar days and a 500-bar initial view. The stored-paper integration described below is superseded by a page-only $100,000 manual account, archived old records and disabled old writes. Native interval storage, schema 5 backtests, SDK comparison chat, indicator deletion and collapsed Workspace were added later.
+
+The backend-owned collector, central database migration/ownership, bounded candle/query paths, receipt/revision audit, UTC session continuity and reconnect infrastructure are implemented. Local and [hosted offline checks](https://github.com/Vinnyfio04/plunderers-port-app/actions/runs/44980418264) passed. The actual regular-session Yahoo source-to-visible-chart acceptance chain remains pending. Proposed benchmark targets or historical measurements below are not a fresh November 29 performance claim. Existing IDs/recovery data remain preserved; this documentation update changes no storage or runtime behavior.
+
+---
+
 # Continuous AAPL chart and scalable SQLite storage plan
 
 Prepared November 14, 2026 against branch `ui-rework`, commit `ec1fd1f`.

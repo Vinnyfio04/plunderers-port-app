@@ -1,0 +1,20 @@
+{
+  "provenance": "Constructed CSV/SQLite browser fixtures; no Yahoo/model request.",
+  "deleted_ids": [
+    2,
+    3
+  ],
+  "checks": [
+    "failed delete retains row/line",
+    "Live removal",
+    "chart series removal",
+    "strategy pair and markers cleared",
+    "404 for missing indicator",
+    "reload persistence",
+    "Replay removal",
+    "unrelated indicators preserved",
+    "historical snapshot unchanged",
+    "zero orders"
+  ],
+  "mismatches": []
+}

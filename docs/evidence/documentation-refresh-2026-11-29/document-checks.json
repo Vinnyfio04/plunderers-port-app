@@ -1,0 +1,36 @@
+{
+  "reviewed_date": "2026-11-29",
+  "application_commit": "a7e31e498b704fe78a75edea1e03afd2187212dc",
+  "markdown_files": 80,
+  "local_links_checked": 110,
+  "api_references_checked": 23,
+  "errors": [],
+  "historical_prompts_preserved": 64,
+  "archived_bodies_preserved": true,
+  "assignment_requirements_preserved": true,
+  "agent_policy_unchanged": true,
+  "student_goals_and_video_preserved": true,
+  "backend_pins_match": {
+    "fastapi": "0.162.3",
+    "uvicorn": "0.54.0",
+    "yfinance": "1.8.0",
+    "exchange-calendars": "4.13.2",
+    "openai": "3.52.0",
+    "openai-agents": "0.24.0"
+  },
+  "frontend_pins_match": true,
+  "runner_groups": {
+    "core": 9,
+    "browser": 4,
+    "total": 13
+  },
+  "application_source_unchanged": true,
+  "ci_success_verified": true,
+  "fresh_application_suite_run": false,
+  "reason": "Documentation-only changes; exact published application passed existing hosted workflow.",
+  "startup_commands_unchanged": true,
+  "verification_history_preserved": true,
+  "new_text_whitespace_pass": true,
+  "secret_pattern_scan_pass": true,
+  "documentation_only_scope_pass": true
+}

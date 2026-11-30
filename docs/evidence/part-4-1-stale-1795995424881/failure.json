@@ -1,0 +1,5 @@
+{
+  "mode": "stale",
+  "failed_at": "2026-11-29T23:37:04.896Z",
+  "error": "Error: Port 8000 is already in use; stop duplicate local services first.\n    at file:///C:/Users/Owner/Desktop/School%20Work/5%20Fall%202026/IST%20402%20-%20Vibe%20Coding/live-market-workplace/scripts/capture-part-4-1.mjs:61:44\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async assertPortFree (file:///C:/Users/Owner/Desktop/School%20Work/5%20Fall%202026/IST%20402%20-%20Vibe%20Coding/live-market-workplace/scripts/capture-part-4-1.mjs:57:3)\n    at async main (file:///C:/Users/Owner/Desktop/School%20Work/5%20Fall%202026/IST%20402%20-%20Vibe%20Coding/live-market-workplace/scripts/capture-part-4-1.mjs:274:3)\n    at async file:///C:/Users/Owner/Desktop/School%20Work/5%20Fall%202026/IST%20402%20-%20Vibe%20Coding/live-market-workplace/scripts/capture-part-4-1.mjs:312:7"
+}

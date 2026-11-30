@@ -1,0 +1,5 @@
+{
+  "mode": "live",
+  "failed_at": "2026-11-29T23:39:33.068Z",
+  "error": "Error: Live acceptance requires an open XNYS regular session; observed Market closed. Market closed · Regular session · Next open 2026-11-30T14:30:00Z. Prices retain their source timestamps.\n    at captureLive (file:///C:/Users/Owner/Desktop/School%20Work/5%20Fall%202026/IST%20402%20-%20Vibe%20Coding/live-market-workplace/scripts/capture-part-4-1.mjs:215:11)\n    at async main (file:///C:/Users/Owner/Desktop/School%20Work/5%20Fall%202026/IST%20402%20-%20Vibe%20Coding/live-market-workplace/scripts/capture-part-4-1.mjs:326:58)\n    at async file:///C:/Users/Owner/Desktop/School%20Work/5%20Fall%202026/IST%20402%20-%20Vibe%20Coding/live-market-workplace/scripts/capture-part-4-1.mjs:329:7"
+}

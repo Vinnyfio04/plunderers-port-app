@@ -8,9 +8,9 @@ import {
   createSeriesMarkers,
 } from 'lightweight-charts'
 
-const UP_COLOR = '#089981'
+const UP_COLOR = '#00e676'
 const DOWN_COLOR = '#f23645'
-const INDICATOR_COLORS = ['#2962ff', '#9c27b0', '#e58900', '#00897b', '#e75480']
+const INDICATOR_COLORS = ['#f3c969', '#d8b4fe', '#ffad5c', '#67e0d4', '#ff91b8']
 
 export function toChartTime(timestamp) {
   const milliseconds = Date.parse(timestamp)
@@ -34,33 +34,35 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
     height: 500,
     layout: {
       attributionLogo: true,
-      background: { type: ColorType.Solid, color: '#ffffff' },
-      textColor: '#616a79',
+      background: { type: ColorType.Solid, color: 'rgba(8, 47, 54, 0.1)' },
+      textColor: '#fff1c9',
+      fontFamily: 'Georgia, Cambria, "Times New Roman", serif',
+      fontSize: 12,
       panes: {
-        separatorColor: '#e3e7ec',
-        separatorHoverColor: '#cbd2da',
+        separatorColor: 'rgba(255, 238, 196, 0.34)',
+        separatorHoverColor: 'rgba(255, 220, 133, 0.68)',
       },
     },
     grid: {
-      vertLines: { color: '#edf0f3' },
-      horzLines: { color: '#edf0f3' },
+      vertLines: { color: 'rgba(255, 241, 207, 0.22)' },
+      horzLines: { color: 'rgba(255, 241, 207, 0.22)' },
     },
     crosshair: {
       mode: CrosshairMode.Normal,
-      vertLine: { color: '#959da9', labelBackgroundColor: '#596579' },
-      horzLine: { color: '#959da9', labelBackgroundColor: '#596579' },
+      vertLine: { color: '#e6c574', labelBackgroundColor: '#53351d' },
+      horzLine: { color: '#e6c574', labelBackgroundColor: '#53351d' },
     },
     localization: {
       timeFormatter: formatChartTime,
     },
     rightPriceScale: {
-      borderColor: '#e1e5ea',
+      borderColor: 'rgba(255, 238, 196, 0.58)',
       scaleMargins: { top: 0.07, bottom: 0.31 },
     },
     timeScale: {
       tickMarkFormatter: formatChartTime,
       tickMarkMaxCharacterLength: 16,
-      borderColor: '#e1e5ea',
+      borderColor: 'rgba(255, 238, 196, 0.58)',
       timeVisible: true,
       secondsVisible: false,
       rightOffset: 1,
@@ -109,7 +111,7 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
     const price = isCapturing ? null : entryPrice
     container.dataset.positionEntry = price === null ? '' : String(price)
     if (Number.isFinite(price) && price > 0) entryLine = candleSeries.createPriceLine({
-      price, color: '#7c3aed', lineWidth: 2, lineStyle: 2,
+      price, color: '#d8b4fe', lineWidth: 2, lineStyle: 2,
       axisLabelVisible: true, title: 'Avg entry',
     })
   }

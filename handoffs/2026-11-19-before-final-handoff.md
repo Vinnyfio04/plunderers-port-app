@@ -1,3 +1,5 @@
+> Archived snapshot from November 19, 2026. Its branch, pending work and verification statements describe that date. For the current published application and remaining tasks, read [current.md](current.md) and [the documentation index](../docs/README.md). The original snapshot body below is retained unchanged.
+
 # Archived handoff — before step 7
 
 Saved November 19, 2026 before final reconciliation. This is historical context; use [current.md](current.md) for the authoritative handoff. The body below preserves the preceding handoff and its dated snapshots.

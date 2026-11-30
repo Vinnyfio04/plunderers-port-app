@@ -1,0 +1,5 @@
+# Prompt archive
+
+Numbered files preserve the requests and scope that produced each project stage. Numbers are retained; a later request can supersede earlier behavior. For example, prompts 12–16 introduced the stored paper account/automation, while prompt 61 replaced the manual UI with a page-only $100,000 account and retired stored-account writes. Prompt 62 adds indicator deletion; prompt 63 makes Workspace sections start collapsed; prompt 64 publishes those changes; prompts 65–66 refresh current documentation and the handoff; prompt 67 requests closing the Part 4.1 live-source acceptance gate; prompt 68 authorizes the pirate-map frontend redesign.
+
+Read [the current project README](../README.md), [documentation index](../docs/README.md), [current handoff](../handoffs/current.md) and [verification log](../docs/verification.md) for present behavior and observed results. Historical prompts do not authorize enabling a superseded feature. Data fixtures in `prompts/data/` are explicitly synthetic practice/test inputs and do not prove live Yahoo streaming.
