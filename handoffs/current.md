@@ -1,97 +1,227 @@
 # Plunderer's Port — current handoff
 
-Updated November 29, 2026 (America/New_York), including this chat's handoff request (prompt 66). This is the current resume document; [the November 19 snapshot](2026-11-19-before-final-handoff.md), [numbered prompts](../prompts/README.md), Git history and [verification log](../docs/verification.md) retain prior states. [Documentation index](../docs/README.md) maps the current guides.
+## December 3 publication preparation
 
-## Checkout and review boundary
+This note supersedes the earlier pending-publication objective below. The student has now requested committing the chart-navigation package on `paper-trading-refinement`, switching to `main` and merging the feature branch locally. At preparation of this commit, `git fetch origin --prune` succeeded, the feature branch matched its remote, and both local and remote main were ancestors of the feature branch. No push was requested. Consult Git for the resulting commit/branch state; the December 2 inventory below is a historical pre-publication snapshot.
 
-Project root: `C:\Users\Owner\Desktop\School Work\5 Fall 2026\IST 402 - Vibe Coding\live-market-workplace`.
+The complete offline browser SmokeTest passed again during prompt 74 on December 3, with isolated fixture databases and model doubles (visible stress p95 29 ms). Prompt 75 repeated syntax, build, whitespace, evidence-JSON and pending-file credential/category checks. Current service restart details are in the prompt-74 verification entry; the December 2 PIDs below are superseded. The Decision API / automated paper bot / AI-interaction proposal has been reviewed in chat only: implementation approval is still pending, and no part of that proposal is implemented by this commit. All existing account/privacy boundaries and real-source/voice acceptance gaps remain in force.
 
-Current branch and remote branch are `paper-trading-refinement`, application commit `a7e31e498b704fe78a75edea1e03afd2187212dc` (Refine paper trading and workspace controls). Origin is https://github.com/Vinnyfio04/plunderers-port-app. The GitHub branch was checked against local HEAD on November 29 and matches. Local main remains the earlier df90678 merge; actual remote main was checked at 3c02eb9. This feature is published on its feature branch, not merged/pushed to main by this task.
+Updated December 2, 2026 (America/New_York). This document was rebuilt from the checked-out repository, Git/remote state, retained evidence and read-only service checks. It is intended for an agent with no access to the preceding conversation.
 
-At the start of the November 29 documentation refresh, report.md already contained student edits. Those edits, personal design goals and the supplied video link were preserved while correcting facts. Prompt 65's document refresh is complete; prompt 66 updates this handoff only, with the required prompt/verification records. Current documentation edits are uncommitted for student review. The previous commit/push authorization was already completed and does not authorize publishing this new documentation package. No application/source/dependency/database change or service restart is part of either documentation task.
+## Current objective
 
-## Important decisions and work from this chat
+Protect and hand off the uncommitted prompts 70–73 chart-map/navigation package on `paper-trading-refinement`. The latest requested behavior is:
 
-- The seven-stage SMA/accounting/backtesting implementation was completed with verification between stages. Later requests refined the manual account and Workspace. Those stages and the subsequent automatic-progression plan are finished; there is no remaining numbered implementation step awaiting a prior "Proceed" approval.
-- The backend reuses the existing Python environment with openai 3.52.0 and openai-agents 0.24.0. Do not recreate an environment or change dependency files without the standing CHECK/TAKE ACTION/VERIFY approval procedure.
-- Assistant chat must distinguish rule explanations from chart assessments. "Should I wait?" is ambiguous and asks for clarification rather than silently assessing. Assessments freeze the chart at message time; responses, tool records, probability/image/markers share one result and stale chart/conversation replies are rejected. Comparison uses an earlier assessment of the same ticker and data mode, includes both chart times, and states when none exists. New chat separates conversations.
-- The latest manual-account requirement supersedes the old persistent paper/automation feature: $100,000 per page, no account storage, refresh reset, one Shares field, Buy/Sell and a transaction list. The average-entry chart line uses the same cent-accounting result. Do not restore automatic paper execution or the old Close/Hold/Wait buttons to the manual panel. Hold/Wait remain advisory strategy terms.
-- The student requested a simple, uncluttered workstation: indicators are their own Workspace dropdown, no tools go below the chart, the main-header OHLC/volume strip is removed, saved indicators can be deleted, and all nine Workspace sections close on refresh. Manual expansion must continue working. The pirate-themed visual direction and clearer indicator explanations are student goals, not new implementation authorization.
-- `workplace-chatbot` was published and merged into local main earlier. The later indicator-refinement branch was renamed paper-trading-refinement. Commit a7e31e4 publishes the manual-account/deletion/collapsed-Workspace work on that feature branch; this chat did not publish or merge it to remote main.
-- The student asked beginner explanations of SMA crossover and the purpose of backtesting. Those were answered as conceptual explanations, with no new feature request or performance guarantee.
-- The documentation refresh reconciled current features, architecture, storage, setup, acceptance gaps, branch state and actual hosted CI. Original numbered prompts, historical verification results, assignment requirements and archived handoff/plan bodies remain historical records; do not overwrite them to match later behavior.
-- Prompt 67 begins the requested Part 4.1 acceptance closure. A dependency-free real-source capture and read-only SQLite verifier were added. The Sunday closed-market run passed the stale/source-separation half with cached history visible, `market_closed` upstream and a connected FastAPI socket. The live run correctly refused to manufacture evidence outside an open XNYS session; the next qualifying window begins Monday, November 30 at 9:30 a.m. America/New_York.
-- Prompt 68 authorizes the previously aspirational pirate-map visual direction. The frontend now uses original optimized parchment and boat-free blue nautical textures, map typography/borders/controls, and a high-contrast water chart with distributed subdued islands. Green/red candles and all UI/data behavior remain intact; focused and complete real-browser checks pass.
+- the chart uses a seamless light-blue nautical map tile with subdued islands and no boats;
+- horizontal Shift+wheel navigation moves the chart/map without changing candle width, visible logical span or the right-price-axis range;
+- candles may leave the vertical viewport instead of triggering an automatic fit;
+- deliberate time-axis or price-axis scaling remains available, and a manually selected price range remains stable during later horizontal navigation; and
+- all existing market, indicator, strategy, manual-account, backtest, chat, capture and responsive behavior remains intact.
 
-## Uncommitted documentation package
+The package is implemented and locally verified but is **not committed or pushed**. Student review is required before publication. A separate earlier request to close the Part 4.1 acceptance gate is still incomplete: the real regular-session Yahoo source-message chain has not been captured.
 
-The published application commit remains a7e31e4. The working tree now contains the earlier uncommitted documentation/evidence package, the Part 4.1 capture tooling/evidence, and the uncommitted prompt-68 frontend theme for student review.
+## Important user decisions and product boundaries
 
-- Existing files updated: README.md, report.md; docs/assignment_instructions.md, continuous-market-plan.md, design-pipeline.md, history-windows.md, paper-trading.md, strategy-workstation.md and verification.md; handoffs/current.md, create-handoff.md and the archive notice on 2026-11-19-before-final-handoff.md.
-- New files: docs/README.md, prompts/README.md, prompts/65-refresh-current-project-documents.md, prompts/66-refresh-current-handoff.md, and the CI/document-check JSON records in docs/evidence/documentation-refresh-2026-11-29/.
-- Prompt-68 frontend files: `frontend/src/style.css`, `frontend/src/chartAdapter.js`, and original optimized assets `frontend/src/assets/parchment-map-texture.jpg` and `chart-ocean-texture.jpg`. The supplied Downloads reference images are not copied into the project.
-- The report retains the student's first-person design goals and latest video link. Review the working-tree report, not just its older committed version, before making another edit. The original acceptance requirements, AGENTS.md policy, application source, manifests and lockfiles are unchanged by this package.
-- No commit, push, merge or deployment has been performed for these documentation changes. Obtain the student's review/authorization before publication; do not assume the earlier completed feature-push request applies again.
+- Keep the UI simple and pirate-map themed. The supplied tan/blue images were references only and are not project assets. Generated artwork must contain no boats; the chart retains bright-green bullish and red bearish candles.
+- Workspace tools remain in the sidebar (before the chart on mobile), nothing goes below the chart, the header OHLC strip stays removed, and all nine Workspace sections start collapsed but remain manually expandable.
+- Saved indicators can be created, updated and deleted. Deleting an applied SMA resets that pair/markers but does not rewrite frozen assessments or backtests.
+- Manual paper trading is a page-only `$100,000` account with one Shares field, Buy/Sell, transactions and an average-entry line. Refresh resets it. Do not restore persistent manual-account writes or automatic paper execution. Archived SQL account/automation records and IDs must remain intact.
+- Assistant output is advisory. Rule questions, explicit chart assessments and ambiguous questions are distinct; “Should I wait?” requires clarification. The assistant has no trade tool. Saved assessments use a disclosed hypothetical flat `$100,000` reference and exclude private page-account state.
+- Replay is read only. Backtests use isolated accounts and frozen datasets. No result is a future-profit or calibrated-probability claim.
+- Never enable live brokerage execution without a separately reviewed requirement and safeguards.
+- Reuse the installed Python environment. Do not install packages or change manifests/lockfiles without the `AGENTS.md` CHECK/TAKE ACTION/VERIFY approval procedure.
+- Production data is `backend/data/market.db`; preserve the legacy recovery copy, IDs and schema history. Fixtures must use a separate `MARKET_DATABASE`, one Uvicorn worker and the backend-owned collector. Keep full-history scans out of normal tick/chart paths.
 
-## Current product behavior
+## Architecture and important-file map
 
-- AAPL Live/History supports 1m, 5m, 15m, 1h and 1d, using recorded/provider bars and backend-owned collection. UTC time, source/age, source failure, socket status, completion/coverage and market/next-open information remain distinct. A connected socket or Live mode does not prove a fresh price.
-- All nine Workspace sections start collapsed on load/refresh and open by summary/toolbar controls. Tools are in the sidebar (before the chart on mobile), and the main chart is last. The OHLC/volume header strip was removed; raw values remain in Inspect a candle.
-- The visual shell, header, Workspace, forms and panels use an antique parchment-map treatment with an outer chart-room border. The chart uses a dark blue nautical-map texture with subdued islands distributed behind the data; green/red candles, source/status labels and indicator contrast remain readable on desktop and mobile.
-- SMA and rolling-price-range indicators support create/update/Delete. Deletion persists, removes the plotted series/cache and resets an applied pair/markers using that ID. Frozen assessments/backtests retain their historical contents.
-- Shared Python batch/incremental SMA/crossover definitions feed chart lines, explicit pair preview, frozen assessment and backtests. The preview uses current private page-account cash/holdings, even when inspecting older candles; it never submits an order.
-- Manual paper trading initializes $100,000 in page RAM. One Shares field and Buy/Sell update cash, positions, transactions and a purple average-entry line from a stateless backend calculation. Latest available 1m close is independent of hovered/timeframe-selected history; cached/stale time/source are labeled. Refresh resets all manual state. Replay is read only.
-- Old SQL account/automation IDs/rows are preserved as an archive. Startup does not create a new paper account row, collector/Replay hooks are detached, old write routes return 410, and GET /api/paper-account is archival. No live brokerage execution or automatic manual-account execution exists.
-- Assistant SDK chat explains rules or explicitly assesses a frozen chart, retains one earlier full tool result per ticker/mode/conversation for comparison, exposes tool records, rejects stale replies and supports New chat. Conversation memory is backend-process local and bounded. Saved assessment records/captures persist independently.
-- Saved AI assessments disclose a hypothetical flat $100,000 reference; private page cash/holdings/transactions are excluded, and the entry line is hidden during PNG capture. The assistant cannot trade. Optional voice reads a selected saved decision/archived outcome, not the private account.
-- Backtests freeze saved datasets, use independent accounts/shared cent accounting and persist settings, trades, decisions and equity. Historical bars fill at a subsequent open; recorded 1m mode uses later eligible delivered receipts. Saved inputs/hashes support reruns; no live account, provider/model request or forced final liquidation is involved.
+### Runtime and data ownership
 
-## Source map
+Vue/Vite serves the workstation and proxies HTTP/WebSocket traffic to FastAPI. One Uvicorn worker owns the central SQLite lock, backend-lifetime collector and shared services. Browser tabs subscribe; they do not own collection.
 
-- `backend/main.py`: routes, app composition, startup/reconciliation and write coordination.
-- `database.py`, `market_store.py`, `candle_store.py`, `write_coordinator.py`, `live_candles.py`: central store/owner, audit/current candles, short writes and backend-lifetime collector.
-- `yahoo_history.py`, `daily_history.py`, `interval_history.py`, `recorded_history.py`, `timeframe_history.py`, `replay_session.py`: availability-aware source history, bounded queries and Replay.
-- `indicators.py`, `sma_engine.py`, `accounting.py`, `paper_session.py`: saved configurations/shared calculations/stateless manual fills. `paper_trading.py` retains the archived legacy ledger and regression adapter.
-- `simulation_account.py`, `backtesting.py`, `backtest_store.py`: causal historical runner, immutable inputs/results and separate account state.
-- `decisions.py`, `chat_agent.py`, `voice.py`: frozen image analyst/reviewer, advisory SDK memory/tools and saved-record voice.
-- `frontend/src/main.js`, `chartAdapter.js`, `historyCache.js`, `smaStrategy.js`, `paperSession.js`, `BacktestPanel.js`, `style.css`: workstation, chart, cache, page state and backtest UI.
-- `scripts/check-project.mjs`, `smoke-test.mjs`, `workspace-layout-checks.mjs`, `indicator-delete-browser-checks.mjs`, `paper-session-browser-checks.mjs`, `backtest-browser-checks.mjs`: current core/browser gates. `.github/workflows/smoke-test.yml` invokes the same complete runner.
+- `backend/main.py`: FastAPI composition, routes, startup/shutdown and write coordination.
+- `backend/database.py`, `market_store.py`, `candle_store.py`, `write_coordinator.py`, `live_candles.py`: central database path/migrations, observation/receipt audit, current candles/revisions, short serialized writes and collection.
+- `backend/yahoo_stream.py`, `yahoo_history.py`, `daily_history.py`, `interval_history.py`, `recorded_history.py`, `timeframe_history.py`, `replay_session.py`: live source, provider reconciliation, bounded history and read-only receipt-order Replay.
+- `backend/indicators.py`, `sma_engine.py`: saved indicator configuration plus shared batch/incremental SMA/crossover rules.
+- `backend/accounting.py`, `paper_session.py`, `frontend/src/paperSession.js`: pure cent accounting and page-only manual state. `backend/paper_trading.py` is retained for archived-ledger access/regression compatibility.
+- `backend/simulation_account.py`, `backtesting.py`, `backtest_store.py`: causal isolated simulations and immutable run-scoped storage.
+- `backend/decisions.py`, `chat_agent.py`, `voice.py`: frozen analyst/reviewer records, bounded process-local SDK conversations and optional read-only saved-record voice.
 
-Backend entries above are relative to backend/. [Architecture](../docs/design-pipeline.md) describes ownership and storage families.
+SQLite schema 5 separates market audit/current state, native interval history, indicator configuration, saved assessments, archived paper tables and isolated backtest tables. Nullable volume means unknown, not zero. Completed Yahoo bars replace corresponding OHLCV; they do not manufacture observations or get added to source-volume deltas.
 
-## Environment and safe startup
+### Frontend and current chart work
 
-Production store: `backend/data/market.db`, central additive schema 5. Preserve `backend/data/market-observations.sqlite3` and all account/decision identities. Use a different MARKET_DATABASE for fixtures, one Uvicorn worker and the backend-owned collector. No full-history scan belongs in tick/chart-update paths. Do not delete a live WAL/DB/lock file or reset an archive to make startup succeed.
+- `frontend/src/main.js`: workstation state, history/WebSocket flow, Workspace, indicators, strategy, manual account, assessment/chat integration.
+- `frontend/src/chartAdapter.js`: one Lightweight Charts instance; candles, volume, indicators, markers, capture, position line, map synchronization and prompts 70–73 navigation behavior.
+- `frontend/src/style.css`: parchment shell and light nautical chart presentation.
+- `frontend/src/assets/parchment-map-texture.jpg`: committed generated parchment texture.
+- `frontend/src/assets/chart-ocean-texture-seamless.png`: **untracked** 1024×1024 exact-edge PNG replacing the tracked/deleted `chart-ocean-texture.jpg`.
+- `frontend/src/historyCache.js`, `smaStrategy.js`, `paperSession.js`, `BacktestPanel.js`: bounded cache, preview policy, page-only account and backtest UI.
 
-Rechecked November 29: Windows 11 / PowerShell 7.6.9; Python 3.13.17 at `C:\Users\Owner\AppData\Local\Programs\Python\Python313\python.exe`; Node 25.7.0 / npm 11.10.1. Installed backend packages match requirements.txt, including openai 3.52.0 and openai-agents 0.24.0; pip check passes. Frontend uses Vue 3.5.45, Vite 8.3.7 and Lightweight Charts 5.2.1. No installation/environment or manifest change is needed.
+The current chart implementation uses `timeScale.fixRightEdge`, position-only `scrollToPosition`, one visible-logical-range subscription and CSS variables `--chart-map-size`/`--chart-map-x`. It locks the right price scale after an intentional fit, temporarily autoscaling frozen captures and intentional dataset/timeframe replacements before restoring/relocking the user's range.
 
-Check existing listeners before starting duplicates. Use [the README startup commands](../README.md#setup-and-run-instructions), unchanged from prior successful starts. Uvicorn does not load root .env automatically. Keys must be loaded privately in the backend process, never frontend/source/prompts/logs/screenshots/Git. Clear fixture flags/DB overrides for normal startup. Configured dashboard/backend ports are 5173/8000; no current listener/process/PID is asserted by this handoff. Documentation-only edits need no service restart.
+### Verification and acceptance tooling
 
-## Verification and publication
+- `scripts/smoke-test.mjs`: canonical offline real-browser SmokeTest; starts/stops isolated FastAPI, Vite, Chrome and disposable SQLite.
+- `scripts/workspace-layout-checks.mjs`: exact prompts 72–73 regression for horizontal movement, logical span, y-axis range and manual price zoom.
+- `scripts/check-project.mjs`: 13-group package/reference/accounting/API/memory/policy/build/browser runner.
+- `scripts/indicator-delete-browser-checks.mjs`, `paper-session-browser-checks.mjs`, `backtest-browser-checks.mjs`: focused retained workflows.
+- `scripts/capture-part-4-1.mjs`, `scripts/part-4-1-db-evidence.py`: committed real-source/stale acceptance capture and read-only SQLite trace verifier.
+- `docs/verification.md`: append-only dated commands, passes, failures and corrections.
+- `docs/assignment_instructions.md`: authoritative Part 4.1 acceptance wording and remaining gate.
+- `prompts/README.md`, `prompts/61-73*.md`: decision/scope history; later prompts supersede earlier behavior where they conflict.
 
-The published application's [GitHub Actions run 44980418264](https://github.com/Vinnyfio04/plunderers-port-app/actions/runs/44980418264) is **completed/success**, verified November 29 through the GitHub connector. It ran on push for a7e31e4 and completed November 21 at 10:26 p.m. America/New_York. Its full-check and artifact-upload steps both succeeded. Earlier notes saying hosted CI awaited a reviewed push are historical, not current status.
+Read first: `AGENTS.md`, this handoff, `README.md`, `docs/design-pipeline.md`, the tail of `docs/verification.md`, `prompts/70-73*.md`, `frontend/src/chartAdapter.js` and `scripts/workspace-layout-checks.mjs`.
 
-`node scripts/check-project.mjs` has 13 groups: nine package/reference/accounting/API/memory/policy/build groups and four browser commands (full, strategy, chat, comparison). Hosted Python 3.13/Node 24 successfully ran the pinned setup. Local 13-group and final November 21 full-browser passes are recorded in verification.md; the last full browser run also checks all-collapsed reload, indicator deletion, backtest restart/retry, manual account no-storage/privacy and continuous-feed stress. These use synthetic source/model boundaries, not actual live acceptance evidence.
+## Git, branches and review boundary
 
-Retained local evidence:
+Read-only checks on December 2 observed:
 
-- [13-group local report](../docs/evidence/paper-session-1795209458074/full-checks.json).
-- [Manual fills/reset/privacy observations](../docs/evidence/paper-session-1795209458074/observed.json).
-- [Indicator deletion/failure/history preservation](../docs/evidence/indicator-delete-1795216692726/observed.json).
-- [Collapsed Workspace/refresh observations](../docs/evidence/workspace-sidebar-1795219164886/full-smoke-layout.json).
-- [Prior cached Yahoo-origin backtest comparison](../docs/evidence/backtest-workspace-1795104683196/observed.json), which is historical fixed-vintage evidence.
+- Current branch: `paper-trading-refinement`.
+- HEAD: `d8f69b8cb52011a203813f8020f977e8edb80106` — `Refresh docs and redesign pirate map workstation`.
+- Upstream: `origin/paper-trading-refinement`; local and actual remote both equal `d8f69b8` (`git ls-remote` verified, and `HEAD...@{upstream}` is `0 0`).
+- Configured remote: `origin` → `https://github.com/Vinnyfio04/plunderers-port-app.git` for fetch/push.
+- Actual remote branches: `main` at `3c02eb9`, `paper-trading-refinement` at `d8f69b8`, `ui-rework` at `3866209`, `workplace-chatbot` at `b18bb1c`.
+- Local `main` is `df90678`, tracks `origin/main`, and is 7 commits ahead/0 behind. Do not accidentally publish it. The current feature is 2 commits ahead/0 behind local `main`, and 9 ahead/0 behind actual remote `main`.
+- `ui-rework` and `workplace-chatbot` match their upstream branches.
+- No staged changes.
+- Working tree is **dirty**: 7 tracked paths differ and 62 files are untracked after this handoff refresh.
 
-The November 29 documentation refresh reuses those application/CI results. Its targeted checks passed for 80 Markdown files, 110 local links, 23 API references, installed dependency/lockfile versions, 13 runner groups and preserved historical bodies/prompt/assignment/policy content. [Document checks](../docs/evidence/documentation-refresh-2026-11-29/document-checks.json) and [observed CI metadata](../docs/evidence/documentation-refresh-2026-11-29/ci-status.json) retain the results. An external-URL API-scanner false positive and Windows Git-output decoding mismatch were corrected in the transient checker; no application behavior or historical content was altered to satisfy it.
+Tracked working-tree differences:
 
-This handoff request rechecks Git status and validates its local links/content/scope and whitespace. It does not rerun the application suite, inspect current service liveness, call a live model or observe fresh Yahoo data. See the latest verification entry for the actual checks and unrun work. Old service PIDs and dated fixture timings are not current runtime assertions.
+- modified: `docs/verification.md`, `frontend/src/chartAdapter.js`, `frontend/src/style.css`, `handoffs/current.md`, `prompts/README.md`, `scripts/workspace-layout-checks.mjs`;
+- deleted: `frontend/src/assets/chart-ocean-texture.jpg` (recoverable from Git).
 
-## Next steps and remaining gaps
+Untracked scope:
 
-1. **Immediate next task:** have the student review the uncommitted documentation/report/handoff package. If they explicitly request publication, inspect the complete diff and secret/file scope, then commit and push to the requested branch. Keep main merge/deployment separate unless requested. There is no pending dependency approval or active implementation step.
-2. **Active Part 4.1 task:** during an open XNYS session, run `node scripts/capture-part-4-1.mjs --mode=live --reuse-existing`. The verified existing Uvicorn/Vite services own the production database and have the real Yahoo feed enabled; do not stop them merely to run the capture. Review the resulting JSON and screenshots, update the acceptance/verification/handoff records, and close the gate only if every exact source-chain assertion passes.
-3. **Separate demonstrations:** verify authenticated SDK chat and two-way microphone/speaker behavior with an available key/human hardware, if requested. Neither the stubbed SDK tests nor the prior synthetic-candle image-model call proves them.
-4. **Future product work:** ask for a concrete scope before implementing the student's pirate-UI/indicator usability ideas or additional indicators, cost models or multi-ticker features. Brokerage execution requires an explicit separately reviewed requirement.
+- `frontend/src/assets/chart-ocean-texture-seamless.png`;
+- `prompts/70-scroll-and-zoom-map-background.md` through `73-lock-price-axis-during-horizontal-scroll.md`;
+- retained prompt-70–73 browser evidence under timestamped `docs/evidence/workspace-sidebar-*`, `indicator-delete-*`, `backtest-step6-*` and `paper-session-*` directories (62 untracked files total including the asset/prompts).
 
-The source trace must match an actual regular-session Yahoo message -> observation/receipt IDs -> SQLite effective candle/revision -> backend/WebSocket update -> visible chart, with actual source age, completion and volume or explicit unknown volume. Real closed-market/stale separation is retained in `docs/evidence/part-4-1-stale-1795995529588/`: cached SQLite candles remained visible while upstream was `market_closed` and the FastAPI socket was connected. The Part 4.1 gate remains open only for the regular-session trace; a historical download or a connected socket does not close it.
+Do not clean, reset, discard, commit or push this package without student review. Review duplicate/partial evidence directories deliberately before staging; failed/earlier runs are documented and must not be silently relabeled as final evidence.
 
-Authenticated SDK conversation behavior and two-way microphone/speaker release remain separate demonstrations; a prior real image-model request used synthetic candles. EMA/MACD/RSI, cost/corporate-action/market-depth models, multi-ticker live selection and brokerage execution are new scope. No out-of-sample profitability or calibrated probability claim follows from existing simulations. Student review is required before committing this documentation refresh; no commit/push/main merge is requested now.
+Relevant recent commits:
+
+- `d8f69b8` — documentation refresh, Part 4.1 tooling/evidence and pirate-map redesign (prompt 69 publication).
+- `a7e31e4` — page-only paper trading, indicator deletion and collapsed Workspace refinements.
+- `df90678` — local merge of `workplace-chatbot` into local `main`; local main was not pushed by that task.
+- `b18bb1c` — SDK chat, shared SMA/accounting, isolated backtesting and Workspace improvements.
+- `3866209` — Plunderer's Port branding/header image.
+
+## Completed work
+
+### Published through `d8f69b8`
+
+- Continuous recorded market storage/history/Replay with bounded queries, source/status disclosure and schema 5 safeguards.
+- Indicators, explicit SMA strategy preview, shared SMA/crossover/accounting, persistent isolated backtests and browser/CI harnesses.
+- Backend SDK rule/assessment/comparison chat with frozen evidence and no trade route; optional saved-record voice endpoint.
+- Page-only `$100,000` manual account, Buy/Sell transactions, average-entry line, persistence/privacy guards and archived legacy write retirement.
+- Indicator deletion; all nine Workspace sections collapsed on refresh; chart last; header OHLC strip removed.
+- Pirate-map shell/chart redesign using original optimized assets, light readable ocean palette and bright-green bullish candles.
+- Part 4.1 capture/verifier tooling plus actual closed-market/stale-source evidence. This tooling is published; the live half of the gate is not complete.
+
+### Implemented locally after `d8f69b8` (uncommitted)
+
+- Prompt 70: replaced the static JPEG with one exact-edge seamless PNG; map position follows horizontal navigation and map scale follows explicit time zoom.
+- Prompt 71: added the newest-candle right-edge constraint. Student testing showed this alone did not fix Shift+wheel zoom.
+- Prompt 72: replaced `setVisibleLogicalRange` wheel panning with position-only `scrollToPosition`, preserving visible logical span/candle width.
+- Prompt 73: locked the right-price range during horizontal navigation, allowed candles to leave the viewport, retained deliberate price-axis scaling, refit/relocked intentional dataset changes and preserved capture behavior.
+- Added a real Chrome regression that verifies both axes before/after horizontal movement and verifies manual price-axis scaling remains available and stable.
+
+This handoff request changed only `handoffs/current.md`; it did not change application code, dependencies, Git refs/history/remotes or running services.
+
+## Verification already run and observed
+
+### Latest prompts 72–73 source/build checks
+
+- `node --check frontend/src/chartAdapter.js` — PASS.
+- `node --check scripts/workspace-layout-checks.mjs` — PASS.
+- `npm --prefix frontend run build` — PASS on the prompt-73 source: Vite 8.3.7, 22 modules, 696 ms; CSS 33.82 kB (7.74 kB gzip), JS 318.30 kB (106.29 kB gzip), seamless PNG 2,311.96 kB.
+- `git diff --check` — PASS; Git prints only the existing LF→CRLF notice for `prompts/README.md`.
+
+### Exact prompts 72–73 browser regression
+
+- `node scripts/smoke-test.mjs --layout-only` — PASS against isolated FastAPI/Vite/real Chrome.
+- Real Shift-modified wheel events moved map x `1555.05px → 140.52px → 1555.05px` while visible logical span stayed exactly `1.360802`, y-axis range stayed exactly `8–13`, and map size stayed `1804px`.
+- A deliberate price-axis drag changed the range to `6.861588084621952–14.138411915378047`; a later horizontal scroll preserved that range exactly.
+- Final focused evidence: `docs/evidence/workspace-sidebar-1796148887929/observed.json` and `docs/evidence/indicator-delete-1796148888893/observed.json`.
+
+### Latest complete application SmokeTest
+
+- `node scripts/smoke-test.mjs` — PASS, exit 0, after prompt 73.
+- It repeated the exact two-axis/manual-zoom regression and passed migration/owner-lock/million-candle indexed checks, provider failure/catch-up, Workspace, indicator deletion, backtest save/restart/rerun, Replay SMA, manual chart capture, visible provider 503, page-only account/privacy/reset, 1,950-candle cached history, backend restart/reconnect and zero-order safeguards.
+- Browser stress processed 100 observations at 100/s with visible p95 86 ms (fixture result, not a production performance guarantee).
+- Evidence: `docs/evidence/workspace-sidebar-1796148971176/`, `indicator-delete-1796148971954/`, `backtest-step6-1796149012046/`, `paper-session-1796149017233/`.
+- These checks use constructed offline fixtures and provider/model doubles; they do not prove actual Yahoo live streaming or an authenticated model call.
+
+### Earlier retained checks
+
+- `node scripts/check-project.mjs` — all 13 groups passed in one local run on November 20 before the pirate-map work; reviewable report: `docs/evidence/paper-session-1795209458074/full-checks.json`. This runner was **not rerun after prompts 70–73**.
+- Hosted GitHub Actions run `44980418264` completed successfully for `a7e31e4`, including full-check and artifact-upload steps. This does **not** verify `d8f69b8` or the current uncommitted package; no newer hosted result is recorded in the repository.
+- Prompt 68 ran `node scripts/smoke-test.mjs` successfully after the main pirate-map redesign. Prompt 70 also ran the complete SmokeTest successfully after the seamless tile/map synchronization.
+
+### Part 4.1 acceptance tooling
+
+- `node --check scripts/capture-part-4-1.mjs` — PASS.
+- `python -m py_compile scripts/part-4-1-db-evidence.py` — PASS (later read-only runs use `-B`).
+- `python -B scripts/part-4-1-db-evidence.py --database backend/data/market.db summary` — PASS in read-only URI mode.
+- `node scripts/capture-part-4-1.mjs --mode=stale --reuse-existing --timeout-seconds=30` — PASS on November 29. The browser showed the November 27 cached candle/volume, upstream `market_closed`, source age 193,191 seconds and local FastAPI socket `connected`; production row counts/IDs were unchanged. Evidence: `docs/evidence/part-4-1-stale-1795995529588/`.
+- `node scripts/capture-part-4-1.mjs --mode=live --reuse-existing --timeout-seconds=30` — expected refusal while XNYS was closed; no qualifying message was accepted. Evidence: `docs/evidence/part-4-1-live-1795995570020/`.
+
+No application test was rerun for this handoff-only request. The commands/results above come from `docs/verification.md` and retained evidence, which were inspected rather than rewritten.
+
+## Active services observed December 2
+
+The handoff inspection did not start, stop or restart services.
+
+- Frontend: PID 1688, listening on `127.0.0.1:5173`, started November 29 at 7:00:28 p.m. EST. Observed command is the project-local Vite binary with `--host 127.0.0.1 --port 5173 --strictPort` (the command line contains duplicated host/port flags but is healthy).
+- Backend: PID 19892, listening on `127.0.0.1:8000`, started November 29 at 7:00:23 p.m. EST. Observed command: `C:\Users\Owner\AppData\Local\Programs\Python\Python313\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --workers 1`.
+- Read-only health checks: direct backend `/api/health` returned `status=ok`; frontend `/` returned HTTP 200; frontend-proxied `/api/health` returned `status=ok`.
+- The active PIDs/ports are point-in-time facts. Reinspect before acting. Do not start duplicates, expose private environment values or stop the backend merely to run the Part 4.1 capture with `--reuse-existing`.
+
+README startup commands remain the supported fallback: one Python Uvicorn process from the project root, and `npm run dev` from `frontend/`. The plain Uvicorn command does not automatically load a root `.env`; keep any provider credentials private and backend-only.
+
+## Incomplete/requested work
+
+1. **Student review/publication:** prompts 70–73 are uncommitted. If the student explicitly approves publication, inspect the complete diff and every untracked candidate, run a secret/category/size scan, stage only the reviewed package, inspect the staged file list/diff, commit to `paper-trading-refinement`, push only that branch and compare the actual remote hash. Do not merge/push `main` or deploy unless separately requested.
+2. **Part 4.1 live acceptance:** during a verified open XNYS regular session, run `node scripts/capture-part-4-1.mjs --mode=live --reuse-existing`, inspect the JSON/screenshots and close the gate only if one new Yahoo message matches source timestamp/age, observation/receipt IDs, provenance/revision, SQLite candle, backend HTTP, WebSocket and visible browser close/volume/completion. The stale half is already complete.
+3. **Separate demonstrations:** authenticated SDK chat routing and real two-way microphone/speaker behavior remain unverified. Do not conflate deterministic model doubles or the earlier synthetic-candle image-model call with those demonstrations.
+4. EMA/MACD/RSI, cost/corporate-action/market-depth models, multi-ticker live selection and brokerage execution are new scope requiring explicit direction.
+
+## Known failures, risks, assumptions and documentation drift
+
+- Prompt 71's right-edge-only correction did not solve the user's Shift+wheel problem. Prompt 72 corrected the time-span mechanism; prompt 73 corrected the remaining y-axis autoscale. Use prompt-73 evidence, not the earlier drag-only claim, as the current result.
+- Prompt 70 had recorded AutoLoop failures: restricted-sandbox localhost binding, an initial empty inline map variable, two reload-race screenshots and wheel/pointer experiments that could not reliably navigate a fully fitted three-candle fixture. Product/test corrections were made and later focused/full commands passed.
+- Prompt 72's first map-size-only assertion was insufficient because visual map size can clamp; the final test reads the logical span directly. Prompt 73 additionally reads the library price range and tests manual price scaling.
+- The exact prompts 72–73 regression is constructed fixture evidence. The running production-data dashboard was health-checked but no post-prompt-73 500-candle gesture screenshot is retained. Student visual review is still appropriate.
+- The regular-session live-source gate is open. A historical Yahoo download, cached candle, connected local socket or fixture cannot close it.
+- `README.md`, `docs/README.md`, `docs/design-pipeline.md` and `docs/assignment_instructions.md` top metadata still name `a7e31e4`/November 29 even though published HEAD is `d8f69b8` and prompts 70–73 are local. Their architecture/product content remains useful, but the header commit/date claims are stale and should not override Git/current evidence.
+- The worktree contains many large untracked browser PNGs, including earlier/repeated passes. Do not assume every untracked evidence directory belongs in a commit; reconcile it with `docs/verification.md` first.
+- Local `main` is intentionally ahead of remote main. Avoid a broad push or branch switch while the worktree is dirty.
+- Current services are long-running processes from November 29. Health was verified, but current market/feed freshness, database lock ownership and private provider configuration were not re-audited during this handoff.
+- An initial read-only upstream-count command in this handoff inspection was mangled by unquoted PowerShell `@{upstream}` syntax; quoting the revision reran successfully and returned `0 0`. No repository state changed.
+- No dependency install, database write, trade, model request, voice action, service mutation, commit, push, branch change, remote change or deployment occurred during this handoff refresh.
+
+## Recommended next action
+
+First read `AGENTS.md`, this file, `prompts/70-73*.md`, the prompt-70–73 tail of `docs/verification.md`, `frontend/src/chartAdapter.js`, `frontend/src/style.css` and `scripts/workspace-layout-checks.mjs`. Then inspect `git status`, the full tracked diff and the untracked evidence inventory without discarding anything.
+
+Unless the student gives a different instruction, present the uncommitted prompts 70–73 package for review. If publication is authorized, follow the staged review/scan/push sequence above. If closing Part 4.1 is the priority and XNYS is open, validate the existing services and run the bounded live capture instead; do not weaken its assertions or fabricate evidence.
+
+## Verified facts versus claims still requiring verification
+
+### Verified from repository/evidence/read-only checks
+
+- Current local/remote feature hash is `d8f69b8`; the worktree is dirty, nothing is staged, and prompts 70–73 are local only.
+- The prompt-73 source builds and the retained focused/full real-browser SmokeTests passed with constant logical span and y-axis during horizontal navigation plus working manual price zoom.
+- The current frontend/backend/proxy health endpoints responded successfully on ports 5173/8000 on December 2.
+- The actual closed-market/stale-source half of Part 4.1 has retained evidence with cached SQLite history visible and the local socket connected.
+- No live brokerage execution path is enabled.
+
+### Still requires verification or explicit approval
+
+- Student acceptance and Git publication of prompts 70–73.
+- A post-fix production-data gesture capture matching the user's 500-candle scenario, if the student wants visual evidence beyond the exact constructed regression.
+- One qualifying current regular-session Yahoo source message traced through receipt/observation, SQLite revision/provenance, HTTP, WebSocket and visible chart.
+- Hosted CI for `d8f69b8` and for the uncommitted package; the recorded hosted success is for `a7e31e4`.
+- Authenticated SDK chat behavior and real two-way voice hardware.
+- Any claim of profitability, calibrated model probabilities, broker-executable prices or production performance.

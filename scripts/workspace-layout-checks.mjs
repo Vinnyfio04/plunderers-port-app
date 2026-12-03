@@ -18,8 +18,9 @@ export async function workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButt
       return evaluate(`document.querySelectorAll('.workspace-sidebar > details')[${index}].open`)
     }, `opening ${initial[index].name}`)
   }
+  await evaluate(`window.__workspaceReloadMarker='old-document'`)
   await pageCdp.send('Page.reload',{ignoreCache:true})
-  await waitFor(async()=>evaluate(`document.querySelectorAll('.workspace-sidebar > details').length===${initial.length} && !document.querySelector('.indicator-form button').disabled`),'refreshed workspace ready')
+  await waitFor(async()=>evaluate(`window.__workspaceReloadMarker!=='old-document' && document.querySelectorAll('.workspace-sidebar > details').length===${initial.length} && !document.querySelector('.indicator-form button').disabled`),'refreshed workspace ready')
   assert.equal(await evaluate(`document.querySelectorAll('.workspace-sidebar > details[open]').length`),0,'refresh collapses every previously opened section')
   const original = await evaluate(`(()=>{const aside=document.querySelector('.workspace-sidebar');
     window.__layoutCanvas=document.querySelector('[data-testid="market-chart"] canvas');
@@ -59,6 +60,38 @@ export async function workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButt
     assert.equal((await state()).orders, 0)
   }
   assert.equal(await evaluate(`window.__layoutCanvas===document.querySelector('[data-testid="market-chart"] canvas')`), true)
+  const chartMapState = async () => evaluate(`(()=>{const el=document.querySelector('[data-testid="market-chart"]');const style=getComputedStyle(el);
+    return {visibleSpan:parseFloat(el.dataset.chartVisibleSpan),priceRange:JSON.parse(el.dataset.chartVisiblePriceRange),size:parseFloat(style.getPropertyValue('--chart-map-size')),x:parseFloat(style.getPropertyValue('--chart-map-x'))}})()`)
+  const samePriceRange = (left, right) => Math.abs(left.from-right.from)<0.000001 && Math.abs(left.to-right.to)<0.000001
+  const chartPoint = await evaluate(`(()=>{const r=document.querySelector('[data-testid="market-chart"]').getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()`)
+  const mapBeforeHorizontalScroll = await chartMapState()
+  const horizontalScrollStates = [mapBeforeHorizontalScroll]
+  for (const deltaY of [-720, 720]) {
+    await pageCdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...chartPoint, deltaX: 0, deltaY, modifiers: 8 })
+    await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`)
+    const current = await chartMapState()
+    horizontalScrollStates.push(current)
+    assert.ok(Math.abs(current.visibleSpan - mapBeforeHorizontalScroll.visibleSpan) < 0.000001,
+      `Shift+wheel horizontal scroll preserves visible candle span (${current.visibleSpan} vs ${mapBeforeHorizontalScroll.visibleSpan})`)
+    assert.ok(samePriceRange(current.priceRange, mapBeforeHorizontalScroll.priceRange),
+      `Shift+wheel horizontal scroll preserves y-axis range (${JSON.stringify(current.priceRange)} vs ${JSON.stringify(mapBeforeHorizontalScroll.priceRange)})`)
+    assert.ok(Math.abs(current.size - mapBeforeHorizontalScroll.size) < 0.01,
+      `Shift+wheel horizontal scroll preserves chart zoom (${current.size} vs ${mapBeforeHorizontalScroll.size})`)
+  }
+  const priceAxisPoint = await evaluate(`(()=>{const r=document.querySelector('[data-testid="market-chart"]').getBoundingClientRect();return{x:r.right-24,y:r.y+r.height*.45}})()`)
+  await pageCdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...priceAxisPoint, button: 'left', buttons: 1, clickCount: 1 })
+  await pageCdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: priceAxisPoint.x, y: priceAxisPoint.y+120, button: 'left', buttons: 1 })
+  await pageCdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: priceAxisPoint.x, y: priceAxisPoint.y+120, button: 'left', buttons: 0, clickCount: 1 })
+  await pageCdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...chartPoint, deltaX: 0, deltaY: -240, modifiers: 8 })
+  await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`)
+  const manualPriceZoom = await chartMapState()
+  assert.equal(samePriceRange(manualPriceZoom.priceRange, mapBeforeHorizontalScroll.priceRange), false,
+    'deliberate price-axis scaling remains available')
+  await pageCdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...chartPoint, deltaX: 0, deltaY: 240, modifiers: 8 })
+  await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`)
+  const manualPriceZoomAfterScroll = await chartMapState()
+  assert.ok(samePriceRange(manualPriceZoomAfterScroll.priceRange, manualPriceZoom.priceRange),
+    'horizontal scroll preserves a manually selected y-axis range')
   const directory = path.join(evidenceRoot, `workspace-sidebar-${Date.now()}`)
   await fs.mkdir(directory, { recursive: true })
   await fs.writeFile(path.join(directory, 'workspace_collapsed_on_refresh.png'), Buffer.from(collapsedShot.data, 'base64'))
@@ -82,6 +115,8 @@ export async function workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButt
     desktop: { width: 1009, height: 871, chart_last: true, tools_in_sidebar: true, page_overflow: false },
     mobile: { width: 390, height: 844, chart_last: true, tools_before_chart: true, page_overflow: false },
     indicator_create_update_sqlite_checked: exerciseIndicators, same_chart_canvas: true,
+    horizontal_scroll: { preserves_time_zoom: true, preserves_price_axis: true, states: horizontalScrollStates },
+    manual_price_zoom: { remains_available: true, before_scroll: manualPriceZoom, after_scroll: manualPriceZoomAfterScroll },
     all_sections_start_collapsed:true, all_open_by_click:true, refresh_collapses_all:true }, null, 2))
-  log(`Workspace layout PASS: all sections collapse on refresh and open by click; own Indicators dropdown, chart last, desktop/mobile fit${exerciseIndicators ? ', sidebar SMA create/update 3→2 agrees with SQLite/inspector' : ''}. Evidence: ${directory}`)
+  log(`Workspace layout PASS: Shift+wheel horizontal scroll preserves candle spacing and y-axis range; manual price-axis zoom remains available; all sections collapse on refresh and open by click; own Indicators dropdown, chart last, desktop/mobile fit${exerciseIndicators ? ', sidebar SMA create/update 3→2 agrees with SQLite/inspector' : ''}. Evidence: ${directory}`)
 }

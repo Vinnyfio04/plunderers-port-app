@@ -802,12 +802,17 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   box-shadow: 0 10px 26px rgba(31, 19, 10, .34), inset 0 0 0 1px #c0944d;
 }
 .chart-container {
+  --chart-map-size: 820px;
+  --chart-map-x: 50%;
   position: relative;
   overflow: hidden;
   border-radius: 6px;
-  background:
+  background-image:
     linear-gradient(rgba(105, 177, 167, .5), rgba(55, 126, 132, .42)),
-    url('./assets/chart-ocean-texture.jpg') center / 820px 820px repeat;
+    url('./assets/chart-ocean-texture-seamless.png');
+  background-position: 0 0, var(--chart-map-x) center;
+  background-repeat: no-repeat, repeat;
+  background-size: auto, var(--chart-map-size) var(--chart-map-size);
   background-blend-mode: screen, normal;
   box-shadow: inset 0 0 30px rgba(3, 28, 34, .32);
 }
@@ -959,5 +964,5 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   .market-shell::after { inset: 2px; }
   .market-header { border-bottom-width: 3px; }
   .chart-panel { padding: 3px; border-width: 3px; border-radius: 8px; }
-  .chart-container { background-size: auto, 640px 640px; }
+  .chart-container { --chart-map-size: 640px; }
 }
