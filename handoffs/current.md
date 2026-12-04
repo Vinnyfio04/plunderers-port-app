@@ -1,5 +1,11 @@
 # Plunderer's Port — current handoff
 
+## December 4 — feature integrated into main (prompt 85)
+
+The student explicitly requested switching to main, merging the feature branch and pushing main. Clean preflight/fetch confirmed main and origin/main at 02a2e61, with codex/decision-api and its remote at ec3266e. Main was an ancestor of the feature branch. `git switch main` and `git merge --ff-only codex/decision-api` passed without conflicts, integrating both reviewed feature commits e0db5cc and ec3266e. Current checkout is main; the feature branch is retained.
+
+Application code is identical to the verified feature tip. The fifteen passing core/build/browser groups and actual SQLite-backed app checks below remain applicable; tests are not repeated for Git integration and documentation alone. README, this handoff, verification and prompt records identify the main integration. Consult Git and the completion report for the final documentation commit and remote synchronization. Local secrets, production/recovery databases and running services were not changed by the integration. Historical branch/no-main-merge restrictions below are superseded by prompt 85.
+
 ## December 4 — SMA grid publication approved (prompt 84)
 
 The student explicitly authorizes committing and pushing prompt 83's completed indicator grid on codex/decision-api. This supersedes that entry's pending-review/no-commit status. Preflight fetch confirmed local/remote feature branch agreement at e0db5cc; pending file/credential scans and evidence JSON validation passed. All fifteen recorded core/build/browser check groups and the actual running-app check passed on this application source. Publication adds only prompt/handoff/verification documentation; no application or dependency change and no repeat of the already passing suite. Consult Git and the completion report for the resulting commit/upstream state. No merge into main is requested.

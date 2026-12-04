@@ -1,5 +1,7 @@
 # Prompt archive
 
+Prompt 85 authorizes switching to main, merging the published codex/decision-api feature branch and pushing main to GitHub.
+
 Prompt 84 approves committing and pushing the reviewed SMA indicator grid and its tests/docs/evidence to the current codex/decision-api branch.
 
 Prompt 83 replaces indicator setup with twenty persistent SMA toggle buttons, windows 10–200 by 10 in four rows of five, with unrestricted simultaneous selection, repeat-click removal and browser/SQLite verification.
