@@ -18,7 +18,7 @@ export async function workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButt
     assert.equal(await evaluate(`document.querySelectorAll('.workspace-menu-button[aria-expanded="true"]').length`),1)
   }
   await clickButton('Indicators')
-  for (const [tab,selector] of [['Indicator setup','.indicator-form'],['SMA strategy','.strategy-form'],['Decision analysis','.decision-panel'],['Backtesting','.backtest-form']]) {
+  for (const [tab,selector] of [['Indicator setup','.sma-grid'],['SMA strategy','.strategy-form'],['Decision analysis','.decision-panel'],['Backtesting','.backtest-form']]) {
     await clickButton(tab)
     await waitFor(()=>visible(selector),`${tab} visible`)
     assert.equal(await evaluate(`document.querySelectorAll('[data-workspace-menu="indicators"][role="tabpanel"]:not([hidden])').length`),1)
@@ -34,7 +34,7 @@ export async function workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButt
   await clickButton('Indicators')
   assert.equal(await panelOpen(),false,'active icon toggles closed')
 
-  const drafts = [['Indicator name','Retained indicator draft'],['Strategy order size','3'],['Paper share quantity','7'],['Chat message','Retained chat draft']]
+  const drafts = [['Strategy order size','3'],['Paper share quantity','7'],['Chat message','Retained chat draft']]
   await clickButton('Backtesting')
   await waitFor(()=>visible('[aria-label="Backtest Ticker"]'),'backtest draft exists')
   await fill('[aria-label="Backtest Ticker"]','KEEP')
@@ -52,7 +52,7 @@ export async function workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButt
   assert.equal((await state()).orders,0,'navigation creates no orders')
   await evaluate(`window.__workspaceReloadMarker='old-document'`)
   await pageCdp.send('Page.reload',{ignoreCache:true})
-  await waitFor(()=>evaluate(`window.__workspaceReloadMarker!=='old-document' && document.querySelectorAll('.workspace-menu-button').length===5 && !document.querySelector('.indicator-form button').disabled`),'refreshed workspace ready')
+  await waitFor(()=>evaluate(`window.__workspaceReloadMarker!=='old-document' && document.querySelectorAll('.workspace-menu-button').length===5 && !document.querySelector('[data-testid="sma-toggle-10"]').disabled`),'refreshed workspace ready')
   assert.equal(await panelOpen(),false,'refresh closes all menus')
   await evaluate(`window.__layoutCanvas=document.querySelector('[data-testid="market-chart"] canvas')`)
   await pageCdp.send('Emulation.setDeviceMetricsOverride',{width:1009,height:871,deviceScaleFactor:1,mobile:false})
@@ -78,23 +78,13 @@ export async function workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButt
   await clickButton('Indicators')
   await settle()
   if (exerciseIndicators) {
-    await waitFor(()=>evaluate(`!document.querySelector('.indicator-form button').disabled`),'ready indicator controls')
-    await fill('[aria-label="Indicator type"]','sma')
-    await fill('[aria-label="Indicator name"]','Dock SMA')
-    await fill('[aria-label="Indicator window"]','3')
-    await clickButton('Add indicator')
-    await waitText('.indicator-list','Dock SMA')
-    let stored=(await state()).indicators.find(row=>row.name==='Dock SMA')
-    assert.equal(stored.settings.window,3)
-    const indicatorId=await evaluate(`fetch('/api/indicators?symbol=AAPL&timeframe=1m').then(r=>r.json()).then(data=>data.instances.find(row=>row.name==='Dock SMA').indicator_id)`)
-    await fill('[aria-label="Inspect candle by UTC timestamp"]','2026-11-09T14:32:00Z')
     await clickButton('Indicator setup')
-    await waitText(`[data-testid="indicator-value-${indicatorId}"]`,'10.333333333333334 price')
-    await fill('[aria-label="Dock SMA window"]','2')
-    await clickButton('Update Dock SMA')
-    await waitText(`[data-testid="indicator-value-${indicatorId}"]`,'10.5 price')
-    stored=(await state()).indicators.find(row=>row.name==='Dock SMA')
-    assert.equal(stored.settings.window,2)
+    await clickButton('30')
+    await waitText('.indicator-notice','SMA 30 on.')
+    assert.equal((await state()).indicators.find(row=>row.name==='SMA 30').settings.window,30)
+    await clickButton('30')
+    await waitText('.indicator-notice','SMA 30 off.')
+    assert.ok(!(await state()).indicators.some(row=>row.name==='SMA 30'))
     assert.equal((await state()).orders,0)
   }
   assert.equal(await evaluate(`window.__layoutCanvas===document.querySelector('[data-testid="market-chart"] canvas')`),true)
@@ -170,9 +160,9 @@ export async function workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButt
   await evaluate('window.scrollTo(0,0)')
   await fs.writeFile(path.join(directory,'observed.json'),JSON.stringify({provenance:'Constructed offline fixture; no Yahoo/model call.',
     desktop,mobile,five_menus:true,all_tools_reachable:true,one_panel_at_a_time:true,keyboard_tabs_and_escape:true,
-    drafts_backtests_voice_preserved:true,refresh_closes_all:true,indicator_create_update_sqlite_checked:exerciseIndicators,
+    drafts_backtests_voice_preserved:true,refresh_closes_all:true,indicator_toggle_sqlite_checked:exerciseIndicators,
     same_chart_canvas:true,chart_expands_when_closed:true,dock_preserves_logical_and_price_range:true,
     horizontal_scroll:{preserves_time_zoom:true,automatic_price_fitting:true,states:horizontalScrollStates},
     manual_price_zoom:{remains_available:true,before_scroll:manualPriceZoom,after_scroll:manualPriceZoomAfterScroll}},null,2))
-  log(`PASS Draft A: five icons, right dock, all tool tabs, preserved drafts/voice/backtests, keyboard/focus, refresh, mobile layout, chart identity/pan/zoom${exerciseIndicators ? ' and indicator SQLite create/update' : ''}. Evidence: ${directory}`)
+  log(`PASS Draft A: five icons, right dock, all tool tabs, preserved drafts/voice/backtests, keyboard/focus, refresh, mobile layout, chart identity/pan/zoom${exerciseIndicators ? ' and indicator SQLite toggle' : ''}. Evidence: ${directory}`)
 }

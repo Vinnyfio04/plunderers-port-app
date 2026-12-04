@@ -1,5 +1,9 @@
 # Prompt archive
 
+Prompt 84 approves committing and pushing the reviewed SMA indicator grid and its tests/docs/evidence to the current codex/decision-api branch.
+
+Prompt 83 replaces indicator setup with twenty persistent SMA toggle buttons, windows 10–200 by 10 in four rows of five, with unrestricted simultaneous selection, repeat-click removal and browser/SQLite verification.
+
 Prompt 82 authorizes committing and pushing the reviewed changes on the current codex/decision-api branch, including tests/docs/evidence, while preserving ignored credentials and local databases.
 
 Prompt 81 diagnoses and repairs the actual chart-loading failure: pinned Yahoo client clean-close starvation, bounded receive lifecycle/cleanup, regression tests, backend restart with preserved production IDs and actual SQLite-backed browser verification. Leave changes uncommitted for review.

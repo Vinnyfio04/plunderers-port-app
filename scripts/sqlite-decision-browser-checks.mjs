@@ -1,3 +1,4 @@
+import { seedIndicatorFixtures } from './indicator-fixture-helpers.mjs'
 import assert from 'node:assert/strict'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
@@ -13,7 +14,7 @@ export async function sqliteDecisionChecks({evaluate,fill,clickButton,waitFor,wa
     await evaluate('window.__sqliteOldDocument=true;location.reload()')
     await waitFor(()=>evaluate('!window.__sqliteOldDocument && Boolean(document.querySelector("[data-testid=decision-readiness]"))'),'new document')
     await waitFor(()=>evaluate(`document.querySelectorAll('[aria-label="Inspect candle by UTC timestamp"] option').length>2`),'SQLite chart history')
-    await waitFor(()=>evaluate('!document.querySelector(".indicator-form button").disabled'),'loaded indicators')
+    await waitFor(()=>evaluate('!document.querySelector("[data-testid=sma-toggle-10]").disabled'),'loaded indicators')
   }
   // Clear only the copied chart configuration so missing-setup behavior is reproducible.
   await api(`const list=await fetch('/api/indicators?symbol=AAPL&timeframe=1m').then(r=>r.json());
@@ -37,20 +38,21 @@ export async function sqliteDecisionChecks({evaluate,fill,clickButton,waitFor,wa
   assert.ok(completedCutoff,'stored SQLite history has a completed, fully covered candle')
   await fill('[aria-label="Inspect candle by UTC timestamp"]',completedCutoff)
   await clickButton('Open indicator setup')
-  for (const [name,window] of [['SQLite fast',1],['SQLite slow',10000]]) {
-    await fill('[aria-label="Indicator type"]','sma')
-    await fill('[aria-label="Indicator name"]',name)
-    await fill('[aria-label="Indicator window"]',String(window))
-    await clickButton('Add indicator')
-    await waitText('.indicator-notice',`${name} saved`)
-  }
+  await seedIndicatorFixtures({evaluate,clickButton,waitFor,waitText},[['SQLite fast',1],['SQLite slow',10000]])
   await waitText('[data-testid="decision-readiness"]','enough completed history')
   assert.equal(await evaluate('document.querySelector("[data-testid=ask-about-chart]").disabled'),true)
   assert.deepEqual(await stored(),before,'setup checks create no decisions, orders or fills')
   assert.equal(harness.requests.length,0,'setup checks make zero model calls')
-  await fill('[aria-label="SQLite slow window"]','2')
-  await clickButton('Update SQLite slow')
-  await waitText('[data-testid="decision-readiness"]','Ready · SQLite fast (1) / SQLite slow (2)')
+  await api(`const list=await fetch('/api/indicators?symbol=AAPL&timeframe=1m').then(r=>r.json());
+    for(const i of list.instances)await fetch('/api/indicators/'+i.indicator_id,{method:'DELETE'});`)
+  await reload()
+  await clickButton('Indicator setup')
+  for(const window of [10,20]) {
+    await clickButton(String(window))
+    await waitText('.indicator-notice',`SMA ${window} on.`)
+    await waitFor(()=>evaluate(`!document.querySelector('[data-testid="sma-toggle-${window}"]').disabled`),'preset saved')
+  }
+  await waitText('[data-testid="decision-readiness"]','Ready · SMA 10 (10) / SMA 20 (20)')
   await waitFor(()=>evaluate('!document.querySelector("[data-testid=ask-about-chart]").disabled'),'ready SQLite assessment')
   await clickButton('Ask about chart')
   await waitFor(()=>value('[data-testid="decision-response"]'),'SQLite model response',liveModel ? 75000 : 30000)

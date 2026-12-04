@@ -5,7 +5,7 @@ import path from 'node:path'
 // Read-only navigation on the actual running workstation, never a seeded CSV/mock app.
 export async function runningChartChecks({evaluate,pageCdp,fill,clickButton,waitFor,waitText,value,runPython,database,evidenceRoot,log,exceptions}) {
   const inventory=async()=>JSON.parse(await runPython(['-c',
-    `import sqlite3,json,sys;from pathlib import Path;c=sqlite3.connect(Path(sys.argv[1]).resolve().as_uri()+'?mode=ro',uri=True);print(json.dumps({t:c.execute('SELECT COUNT(*) FROM '+t).fetchone()[0] for t in ('decision_records','decision_snapshots','paper_orders','paper_fills','strategy_accounts')}));c.close()`,database]))
+    `import sqlite3,json,sys;from pathlib import Path;c=sqlite3.connect(Path(sys.argv[1]).resolve().as_uri()+'?mode=ro',uri=True);print(json.dumps({t:c.execute('SELECT COUNT(*) FROM '+t).fetchone()[0] for t in ('decision_records','decision_snapshots','paper_orders','paper_fills','strategy_accounts','indicator_instances')}));c.close()`,database]))
   const before=await inventory()
   const observed=[]
   const settle=()=>evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
@@ -49,6 +49,14 @@ export async function runningChartChecks({evaluate,pageCdp,fill,clickButton,wait
   await evaluate(`document.querySelector('[data-testid="market-chart"]').scrollIntoView({block:'center'})`)
   await settle()
   await fs.writeFile(path.join(directory,'actual-sqlite-chart.png'),Buffer.from((await pageCdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'))
+  await clickButton('Indicator setup')
+  const presets=await evaluate(`[...document.querySelectorAll('.sma-toggle')].map(b=>({window:Number(b.textContent),selected:b.getAttribute('aria-pressed')==='true'}))`)
+  const configured=await evaluate(`fetch('/api/indicators?symbol=AAPL&timeframe=1m').then(r=>r.json()).then(r=>r.instances)`)
+  assert.deepEqual(presets.map(p=>p.window),Array.from({length:20},(_,i)=>(i+1)*10))
+  for(const preset of presets)assert.equal(preset.selected,configured.some(i=>i.type==='sma'&&i.settings.window===preset.window))
+  assert.equal(await evaluate(`document.querySelectorAll('.indicator-panel form,.indicator-panel input,.indicator-panel select').length`),0)
+  await evaluate(`document.querySelector('.workspace-panel').scrollTop=0;window.scrollTo(0,0)`)
+  await fs.writeFile(path.join(directory,'actual-sma-grid.png'),Buffer.from((await pageCdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'))
   await clickButton('Market details')
   await clickButton('Feed status')
   await waitText('[data-testid="socket-status"]','connected',30000)
@@ -58,6 +66,6 @@ export async function runningChartChecks({evaluate,pageCdp,fill,clickButton,wait
   assert.deepEqual(exceptions,[],'actual app has no uncaught browser exception')
   assert.deepEqual(await inventory(),before,'view verification creates no account, decision, snapshot, order or fill')
   await fs.writeFile(path.join(directory,'observed.json'),JSON.stringify({provenance:'Actual existing app at 127.0.0.1:5173 and production SQLite cached history; read-only navigation; no market/model fixtures or trade/model request.',
-    observed,status,reload_passed:true,sqlite_api_ui_match:true,uncaught_errors:exceptions,no_account_or_decision_writes:true},null,2))
+    observed,status,sma_presets:presets,reload_passed:true,sqlite_api_ui_match:true,uncaught_errors:exceptions,no_account_or_decision_writes:true},null,2))
   log(`PASS running workstation: actual SQLite/API/UI candles and pixels, 1m/5m switch, reload, connected local socket, no browser errors or account/decision/order writes. Evidence: ${directory}`)
 }

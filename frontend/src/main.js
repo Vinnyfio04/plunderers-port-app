@@ -17,6 +17,7 @@ const TIMEFRAMES = [
   ['1h', 'Hourly'],
   ['1d', 'Daily'],
 ]
+const SMA_WINDOWS = Array.from({ length: 20 }, (_, index) => (index + 1) * 10)
 const EMPTY_REPLAY_MESSAGE = 'This selection has no recorded observations.'
 
 function formatCandleTimestamp(timestamp) {
@@ -127,16 +128,13 @@ createApp({
     const replayProgress = ref('Not started')
     const replayStoredCount = ref(null)
     const replaySelectionLoading = ref(false)
-    const indicatorTypes = ref([])
     const indicators = ref([])
-    const indicatorType = ref('sma')
-    const indicatorName = ref('')
-    const indicatorWindow = ref('2')
     const indicatorError = ref('')
     const indicatorNotice = ref('')
-    const indicatorBusy = ref(false)
+    const indicatorPending = ref(new Set())
+    const indicatorLoadedContext = ref(null)
+    let indicatorQueue = Promise.resolve()
     const chartContextLoading = ref(true)
-    const indicatorWindowDraft = ref({})
     const strategyDraft = ref({ fastId: '', slowId: '', quantity: '1' })
     const strategyConfig = ref(null)
     const strategyError = ref('')
@@ -879,21 +877,12 @@ createApp({
         timeframe: timeframe.value,
         limit:String(Math.min(2000,Math.max(INITIAL_HISTORY_BARS,candles.value.length))),
       })
-      const [typesResponse, instancesResponse] = await Promise.all([
-        fetch('/api/indicator-types'),
-        fetch(`/api/indicators?${query}`),
-      ])
-      if (!typesResponse.ok || !instancesResponse.ok) {
-        throw new Error('Indicator configuration could not be loaded')
-      }
-      const typesPayload = await typesResponse.json()
-      const instancesPayload = await instancesResponse.json()
+      const response = await fetch(`/api/indicators?${query}`)
+      if (!response.ok) throw new Error('Indicator configuration could not be loaded')
+      const payload = await response.json()
       if (generation !== requestGeneration || version !== indicatorMutationVersion) return
-      indicatorTypes.value = typesPayload.types
-      indicators.value = instancesPayload.instances
-      indicatorWindowDraft.value = Object.fromEntries(
-        indicators.value.map((instance) => [instance.indicator_id, String(instance.settings.window)]),
-      )
+      indicators.value = payload.instances
+      indicatorLoadedContext.value = `${symbol.value}|${timeframe.value}`
       chartAdapter?.setIndicators(indicators.value)
     }
 
@@ -913,98 +902,90 @@ createApp({
       chartAdapter?.setIndicators(indicators.value)
     }
 
-    const createIndicator = async (event) => {
-      event.preventDefault()
-      if (indicatorBusy.value) return
-      indicatorBusy.value = true
-      indicatorMutationVersion += 1
-      indicatorError.value = ''
-      indicatorNotice.value = ''
-      const windowSize = Number(indicatorWindow.value)
-      try {
-        const response = await fetch('/api/indicators', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            symbol: symbol.value,
-            timeframe: timeframe.value,
-            type: indicatorType.value,
-            name: indicatorName.value,
-            settings: { window: windowSize },
-          }),
-        })
-        const payload = await response.json()
-        if (!response.ok) {
-          throw new Error(payload.detail || 'Indicator could not be created')
-        }
-        indicators.value = payload.instances
-        chartAdapter?.setIndicators(indicators.value)
-        indicatorWindowDraft.value = Object.fromEntries(
-          indicators.value.map((instance) => [instance.indicator_id, String(instance.settings.window)]),
-        )
-        if (mode.value === 'replay') await evaluateReplayIndicators()
-        indicatorNotice.value = `${payload.created.name} saved for ${timeframe.value}.`
-        indicatorName.value = ''
-      } catch (requestError) {
-        indicatorError.value = requestError.message
-      } finally { indicatorBusy.value = false }
+    const removeStrategyIndicators = (ids) => {
+      const removed = new Set(ids.map(String))
+      if ([strategyConfig.value?.fastId, strategyConfig.value?.slowId].some(id => removed.has(String(id)))) {
+        strategyConfig.value = null
+        strategySignals.value = null
+        strategyError.value = 'A selected SMA was deleted. Select a new pair and apply the preview.'
+      }
+      for (const key of ['fastId', 'slowId']) {
+        if (removed.has(String(strategyDraft.value[key]))) strategyDraft.value[key] = ''
+      }
     }
 
-    const updateIndicator = async (instance) => {
-      if (indicatorBusy.value) return
-      indicatorBusy.value = true
-      indicatorMutationVersion += 1
-      indicatorError.value = ''
-      indicatorNotice.value = ''
-      try {
-        const response = await fetch(`/api/indicators/${instance.indicator_id}`, {
-          method: 'PUT', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ settings: { window: Number(indicatorWindowDraft.value[instance.indicator_id]) } }),
-        })
-        const result = await response.json()
-        if (!response.ok) throw new Error(result.detail || 'Indicator window could not be changed.')
-        indicators.value = result.instances
-        if (mode.value === 'replay') await evaluateReplayIndicators()
-        else chartAdapter?.setIndicators(indicators.value)
-        indicatorNotice.value = `${instance.name} window updated.`
-      } catch (failure) { indicatorError.value = failure.message }
-      finally { indicatorBusy.value = false }
-    }
-
-    const deleteIndicator = async (instance) => {
-      if (indicatorBusy.value) return
-      indicatorBusy.value = true
-      indicatorMutationVersion += 1
-      replayIndicatorGeneration += 1
-      indicatorError.value = ''
-      indicatorNotice.value = ''
+    const toggleSma = (windowSize) => {
       const context = strategyContext()
-      try {
-        const response = await fetch(`/api/indicators/${instance.indicator_id}`, { method: 'DELETE' })
-        const result = await response.json()
-        if (!response.ok) throw new Error(result.detail || 'Indicator could not be deleted.')
+      const ticker = symbol.value
+      const interval = timeframe.value
+      const key = `${ticker}|${interval}|${windowSize}`
+      if (chartContextLoading.value || indicatorLoadedContext.value !== `${ticker}|${interval}` || indicatorPending.value.has(key)) return
+      const enable = !indicators.value.some(item => item.type === 'sma' && item.settings.window === windowSize)
+      indicatorPending.value = new Set([...indicatorPending.value, key])
+      indicatorError.value = ''
+      indicatorNotice.value = ''
+      // Serialize writes while accepting other preset clicks; one response must not
+      // overwrite a later selection or relabel another timeframe's chart.
+      indicatorQueue = indicatorQueue.then(async () => {
         indicatorMutationVersion += 1
         replayIndicatorGeneration += 1
-        const id = String(instance.indicator_id)
-        indicators.value = indicators.value.filter((item) => String(item.indicator_id) !== id)
-        delete indicatorWindowDraft.value[instance.indicator_id]
-        if ([strategyConfig.value?.fastId, strategyConfig.value?.slowId].some((value) => String(value) === id)) {
-          strategyConfig.value = null
-          strategySignals.value = null
-          strategyError.value = 'A selected SMA was deleted. Select a new pair and apply the preview.'
+        const generation = requestGeneration
+        const current = () => context === strategyContext() && generation === requestGeneration
+        const query = new URLSearchParams({ symbol: ticker, timeframe: interval,
+          limit: String(Math.min(2000, Math.max(INITIAL_HISTORY_BARS, candles.value.length))) })
+        const read = async () => {
+          const response = await fetch(`/api/indicators?${query}`)
+          if (!response.ok) throw new Error('SMA selections could not be loaded.')
+          return (await response.json()).instances
         }
-        for (const key of ['fastId', 'slowId']) {
-          if (String(strategyDraft.value[key]) === id) strategyDraft.value[key] = ''
-        }
-        chartAdapter?.setIndicators(indicators.value)
-        if (context === strategyContext()) indicatorNotice.value = `${instance.name} deleted.`
-        else {
-          await loadIndicators()
+        const apply = async (instances) => {
+          if (!current()) return
+          indicators.value = instances
+          indicatorLoadedContext.value = `${ticker}|${interval}`
+          chartAdapter?.setIndicators(instances)
           if (mode.value === 'replay') await evaluateReplayIndicators()
         }
-      } catch (failure) {
-        if (context === strategyContext()) indicatorError.value = failure.message
-      } finally { indicatorBusy.value = false }
+        try {
+          const instances = await read()
+          const matches = instances.filter(item => item.type === 'sma' && item.settings.window === windowSize)
+          if (enable && !matches.length) {
+            const baseName = `SMA ${windowSize}`
+            let name = baseName, suffix = 2
+            while (instances.some(item => item.name.toLowerCase() === name.toLowerCase())) name = `${baseName} (${suffix++})`
+            const response = await fetch('/api/indicators', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ symbol: ticker, timeframe: interval, type: 'sma', name, settings: { window: windowSize } }) })
+            const result = await response.json()
+            if (!response.ok) throw new Error(result.detail || 'SMA could not be selected.')
+          } else if (!enable) {
+            for (const item of matches) {
+              const response = await fetch(`/api/indicators/${item.indicator_id}`, { method: 'DELETE' })
+              if (!response.ok) {
+                const result = await response.json()
+                throw new Error(result.detail || 'SMA could not be removed.')
+              }
+              if (current()) removeStrategyIndicators([item.indicator_id])
+            }
+          }
+          indicatorMutationVersion += 1
+          await apply(await read())
+          if (current()) indicatorNotice.value = `SMA ${windowSize} ${enable ? 'on' : 'off'}.`
+        } catch (failure) {
+          if (current()) {
+            indicatorError.value = failure.message
+            // Reconcile a partial multi-row removal; a failed request never
+            // pretends the selected average was removed successfully.
+            try { await apply(await read()) } catch { /* Keep the last confirmed chart. */ }
+          }
+        } finally {
+          const remaining = new Set(indicatorPending.value)
+          remaining.delete(key)
+          indicatorPending.value = remaining
+          // A context switch during a write may invalidate its initial read.
+          if (!current()) {
+            loadIndicators().then(() => evaluateReplayIndicators()).catch(failure => { indicatorError.value = failure.message })
+          }
+        }
+      })
     }
 
     // This refreshes a public quote, never restores an account.
@@ -1064,6 +1045,7 @@ createApp({
       source.value = 'Yahoo Finance history'
       historyLoading.value = true
       chartContextLoading.value = true
+      indicatorLoadedContext.value = null
       historyMessage.value = ''
       liveCandleSource.value = null
       lastLiveCandleTime.value = null
@@ -1175,6 +1157,7 @@ createApp({
     const loadReplaySelections = async (preferredSymbol = null) => {
       historyCache.cancelPrefetch()
       chartContextLoading.value = true
+      indicatorLoadedContext.value = null
       replaySelectionLoading.value = true
       const generation = ++requestGeneration
       socket?.close()
@@ -1385,87 +1368,28 @@ createApp({
                     ])
 
       const indicatorPanel = h('section', { class: 'indicator-panel', 'aria-labelledby': 'indicator-title' }, [
-            h('div', { class: 'indicator-heading' }, [
-              h('div', [
-                h('p', { class: 'eyebrow' }, 'Python indicators'),
-                h('h2', { id: 'indicator-title' }, 'Configured indicators'),
-              ]),
-              h('p', `${indicators.value.length} saved for ${symbol.value} ${timeframe.value}`),
-            ]),
-            h('form', { class: 'indicator-form', onSubmit: createIndicator }, [
-              h('label', [
-                h('span', 'Indicator type'),
-                h('select', {
-                  'aria-label': 'Indicator type',
-                  value: indicatorType.value,
-                  onChange: (event) => { indicatorType.value = event.target.value },
-                }, indicatorTypes.value.map((item) =>
-                  h('option', { value: item.type }, item.label),
-                )),
-              ]),
-              h('label', [
-                h('span', 'Indicator name'),
-                h('input', {
-                  'aria-label': 'Indicator name',
-                  required: true,
-                  maxlength: '80',
-                  value: indicatorName.value,
-                  onInput: (event) => { indicatorName.value = event.target.value },
-                }),
-              ]),
-              h('label', [
-                h('span', 'Window'),
-                h('input', {
-                  'aria-label': 'Indicator window',
-                  type: 'number',
-                  step: '1',
-                  min: '0',
-                  required: true,
-                  value: indicatorWindow.value,
-                  onInput: (event) => { indicatorWindow.value = event.target.value },
-                }),
-              ]),
-              h('button', { class: 'replay-button', type: 'submit', disabled: chartContextLoading.value || indicatorBusy.value }, 'Add indicator'),
-            ]),
-            indicatorError.value
-              ? h('p', { class: 'error', role: 'alert', 'data-testid': 'indicator-error' }, indicatorError.value)
-              : null,
-            indicatorNotice.value
-              ? h('p', { class: 'indicator-notice', 'aria-live': 'polite' }, indicatorNotice.value)
-              : null,
-            h('div', { class: 'indicator-list' }, indicators.value.map((instance) => {
-              const definition = indicatorTypes.value.find((item) => item.type === instance.type)
-              return h('article', { class: 'indicator-card' }, [
-                h('strong', instance.name),
-                h('span', `${definition?.label ?? instance.type} · window ${instance.settings.window}`),
-                h('small', definition?.description ?? ''),
-                h('label', [
-                  'Change window ',
-                  h('input', { type: 'number', min: '1', step: '1',
-                    'aria-label': `${instance.name} window`,
-                    value: indicatorWindowDraft.value[instance.indicator_id] ?? String(instance.settings.window),
-                    onInput: (event) => { indicatorWindowDraft.value = {
-                      ...indicatorWindowDraft.value, [instance.indicator_id]: event.target.value,
-                    } },
-                  }),
-                ]),
-                h('div', { class: 'indicator-card-actions' }, [
-                  h('button', { type: 'button', class: 'replay-button', disabled: indicatorBusy.value,
-                    onClick: () => updateIndicator(instance) }, `Update ${instance.name}`),
-                  h('button', { type: 'button', class: 'indicator-delete', disabled: indicatorBusy.value,
-                    'aria-label': `Delete ${instance.name}`, onClick: () => deleteIndicator(instance) }, `Delete ${instance.name}`),
-                ]),
-              ])
-            })),
-            h('p', { class: 'selected-candle-context' }, selected ? `Selected candle: ${selected.timestamp}` : 'Choose a candle to inspect indicator values.'),
-            selectedIndicatorPanel,
-          ])
+        h('h2', { id: 'indicator-title' }, 'Simple moving averages'),
+        h('div', { class: 'sma-grid', role: 'group', 'aria-label': 'SMA windows', 'data-testid': 'sma-grid' },
+          SMA_WINDOWS.map(windowSize => {
+            const selected = indicators.value.some(item => item.type === 'sma' && item.settings.window === windowSize)
+            const pending = indicatorPending.value.has(`${symbol.value}|${timeframe.value}|${windowSize}`)
+            return h('button', { type: 'button', class: 'sma-toggle', key: windowSize,
+              'data-testid': `sma-toggle-${windowSize}`, 'aria-label': `SMA ${windowSize}`,
+              'aria-pressed': selected, 'aria-busy': pending,
+              title: `${windowSize}-candle simple moving average — click to ${selected ? 'remove' : 'add'}`,
+              disabled: chartContextLoading.value || pending || indicatorLoadedContext.value !== `${symbol.value}|${timeframe.value}`,
+              onClick: () => toggleSma(windowSize),
+            }, String(windowSize))
+          })),
+        indicatorError.value ? h('p', { class: 'error', role: 'alert', 'data-testid': 'indicator-error' }, indicatorError.value) : null,
+        indicatorNotice.value ? h('p', { class: 'indicator-notice', role: 'status', 'aria-live': 'polite' }, indicatorNotice.value) : null,
+      ])
 
       const preview = strategyPreview.value
       const smaChoices = indicators.value.filter((item) => item.type === 'sma')
       const strategyPanel = h('section', { class: 'strategy-panel', 'aria-labelledby': 'strategy-title' }, [
         h('h2', { id: 'strategy-title' }, 'SMA crossover strategy'),
-        h('p', 'Choose two saved SMAs below. Create or change their lengths in Configured indicators. Upward crossing enters while flat; downward crossing closes an existing position. Otherwise hold or wait.'),
+        h('p', 'Choose two saved SMAs below. Toggle their lengths in Indicator setup. Upward crossing enters while flat; downward crossing closes an existing position. Otherwise hold or wait.'),
         h('form', { class: 'strategy-form', onSubmit: applyStrategy }, [
           ...[['fastId', 'Fast SMA'], ['slowId', 'Slow SMA']].map(([key, label]) => h('label', [
             label,
@@ -1591,7 +1515,7 @@ createApp({
           h('p', decisionReady.ready ? decisionReady.message : `Analysis not run. ${decisionReady.message}`),
           !decisionReady.ready ? h('button', { type: 'button', class: 'secondary-button',
             onClick: () => { openWorkspace('indicators','setup');
-              nextTick(() => document.querySelector('[aria-label="Indicator type"]')?.focus({preventScroll:true})) } }, 'Open indicator setup') : null,
+              nextTick(() => document.querySelector('[data-testid="sma-toggle-10"]')?.focus({preventScroll:true})) } }, 'Open indicator setup') : null,
         ]),
         h('p', 'Analyze up to 200 completed candles through the selected cutoff. The frozen preview shows exactly what the agents see. Analysis does not place an order.'),
         h('p', 'Advisory only. The first assessment creates a separate backend-owned Strategy paper account at $100,000. Its cash and holdings are sent to the model and saved with the evidence. Your private manual page account is excluded. No assessment places a trade.'),
@@ -1863,6 +1787,7 @@ createApp({
                       detailItem('Close', selected.close, 'detail-close'),
                       detailItem('Volume', selected.volume === null ? 'Unknown' : `${selected.volume} shares`, 'detail-volume'),
                     ]),
+                    selectedIndicatorPanel,
                   ])
                 : h('p', mode.value === 'replay' ? 'Start Replay to inspect its recorded candles.' : 'Move the crosshair over a candle or choose a timestamp.'),
             ])

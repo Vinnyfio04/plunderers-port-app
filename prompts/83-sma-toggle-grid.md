@@ -1,0 +1,5 @@
+# Prompt 83 — SMA preset toggle grid
+
+Student requests replacing indicator creation with a grid of SMA buttons: windows 10 through 200 in increments of 10, five buttons per row (10/20/30/40/50, then 60/70/80/90/100, ending at 200). Clicking selects and immediately updates the chart; clicking again removes that average. Allow any number of simultaneous selections. The grid is the entire indicator setup UI.
+
+Replace custom create/edit/type controls with accessible persistent preset toggles. Retain existing strategy/Decision/backtesting tabs, backend calculation/storage contracts, historical evidence and account boundaries. Move selected-candle values into the candle inspector. Preserve existing legacy stored configurations rather than silently rewriting/deleting them. Handle queued selections, errors, timeframe changes and Replay without stale chart updates. Verify actual browser operations, chart overlays, SQLite persistence, all twenty selections, deselection, mobile five-column layout and relevant existing regressions. No new dependencies or commits without review.

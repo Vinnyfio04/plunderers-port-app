@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto'
 import { paperSessionChecks } from './paper-session-browser-checks.mjs'
 import { backtestChecks } from './backtest-browser-checks.mjs'
 import { workspaceLayoutChecks } from './workspace-layout-checks.mjs'
+import { seedIndicatorFixtures, refreshIndicatorFixtures } from './indicator-fixture-helpers.mjs'
 import { indicatorDeletionChecks } from './indicator-delete-browser-checks.mjs'
 import { decisionApiChecks } from './decision-api-browser-checks.mjs'
 import { sqliteDecisionChecks } from './sqlite-decision-browser-checks.mjs'
@@ -27,6 +28,7 @@ const captures = path.join(runDir, 'captures')
 const chromeProfile = path.join(runDir, 'chrome-profile')
 const execFileAsync = promisify(execFile)
 const decisionsOnly = process.argv.includes('--decisions-only')
+const indicatorsOnly = process.argv.includes('--indicators-only')
 const sqliteDecisionsOnly = process.argv.includes('--sqlite-decisions-only')
 const recordedSqlite = process.argv.includes('--recorded-sqlite')
 assert.ok(!recordedSqlite || sqliteDecisionsOnly, '--recorded-sqlite requires --sqlite-decisions-only')
@@ -40,7 +42,7 @@ const chartOnly = process.argv.includes('--chart-only')
 const runningChart = process.argv.includes('--running-chart')
 const historyOnly = process.argv.includes('--history-only')
 const paperOnly = process.argv.includes('--paper-only')
-const focused = runningChart || chartOnly || sqliteDecisionsOnly || historyOnly || paperOnly || decisionsOnly || intervalsOnly || chatOnly || chatComparisonOnly || strategyOnly || backtestsOnly || layoutOnly
+const focused = indicatorsOnly || runningChart || chartOnly || sqliteDecisionsOnly || historyOnly || paperOnly || decisionsOnly || intervalsOnly || chatOnly || chatComparisonOnly || strategyOnly || backtestsOnly || layoutOnly
 const liveModel = (decisionsOnly || sqliteDecisionsOnly) && process.argv.includes('--live-model')
 const started = []
 // Preserve the fixture's declared arrival order under concurrent stress sends.
@@ -447,7 +449,7 @@ async function main() {
     }
     await fs.writeFile(candlesFile,rows.join('\n')+'\n')
   }
-  if (sqliteDecisionsOnly) log(await runPython(['-m','backend.decision_sqlite_fixture','--database',database,...(recordedSqlite ? ['--recorded'] : [])], recordedSqlite ? 60000 : 15000))
+  if (sqliteDecisionsOnly || indicatorsOnly) log(await runPython(['-m','backend.decision_sqlite_fixture','--database',database,...(recordedSqlite ? ['--recorded'] : [])], recordedSqlite ? 60000 : 15000))
   else await runPython(['-m', 'backend.smoke_fixture', '--database', database, ...((paperOnly || !focused) ? ['--paper-ticker'] : [])])
   if (backtestsOnly || !focused) {
     await runPython(['-c', `from backend.check_backtests import fixture; from backend.yahoo_history import save_bars; from pathlib import Path; from datetime import timedelta; from backend.check_backtests import START; config,dataset=fixture(); bars=[{k:b[k] for k in ('timestamp','open','high','low','close','volume')} for b in dataset['bars']]; bars.extend(dict(timestamp=(START+timedelta(minutes=i)).isoformat().replace('+00:00','Z'),open=8,high=8,low=8,close=8,volume=100) for i in range(7,57)); save_bars(Path(${JSON.stringify(database)}),'BTST',bars,START+timedelta(days=1))`])
@@ -472,7 +474,7 @@ async function main() {
     assert.ok(process.env.OPENAI_API_KEY,'live model requires a privately loaded OPENAI_API_KEY')
     Object.assign(backendEnv,{DECISION_PROVIDER:'openai',OPENAI_BASE_URL:'https://api.openai.com/v1',OPENAI_API_KEY:process.env.OPENAI_API_KEY})
   }
-  if (sqliteDecisionsOnly) Object.assign(backendEnv,{MARKET_CANDLE_FILE:'',MARKET_PAPER_FIXTURE:'0',MARKET_MANUAL_TEST_FEED:'1',MARKET_TEST_FEED:'0'})
+  if (sqliteDecisionsOnly || indicatorsOnly) Object.assign(backendEnv,{MARKET_CANDLE_FILE:'',MARKET_PAPER_FIXTURE:'0',MARKET_MANUAL_TEST_FEED:'1',MARKET_TEST_FEED:'0'})
   const launchBackend = () => start(findPython(), ['-m', 'uvicorn', 'backend.main:app', '--host', '127.0.0.1',
     '--port', String(backendPort)], backendEnv, 'FastAPI')
   let appBackend = launchBackend()
@@ -493,7 +495,9 @@ async function main() {
     await chartScaleChecks({evaluate,pageCdp,clickButton,waitFor,evidenceRoot,log})
     return
   }
-  if (sqliteDecisionsOnly) {
+  if (sqliteDecisionsOnly || indicatorsOnly) {
+    if (indicatorsOnly) await indicatorDeletionChecks({evaluate,fill,clickButton,waitFor,waitText,pageCdp,state,runPython,database,evidenceRoot,log})
+    if (indicatorsOnly) return
     await sqliteDecisionChecks({evaluate,fill,clickButton,waitFor,waitText,value,pageCdp,
       runPython,database,evidenceRoot,log,liveModel,recordedSqlite,decodePixels,harness:providerHarness})
     log(`PASS SQLite-backed Decision API through Chrome; model=${liveModel ? 'real' : 'offline stub'}; production unchanged`)
@@ -507,7 +511,6 @@ async function main() {
   if (layoutOnly || !focused) {
     await workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButton, waitFor, waitText, value, state, evidenceRoot, log, exerciseIndicators: layoutOnly })
     await chartScaleChecks({evaluate,pageCdp,clickButton,waitFor,evidenceRoot,log})
-    await indicatorDeletionChecks({ evaluate, fill, clickButton, waitFor, waitText, pageCdp, state, runPython, database, evidenceRoot, log })
     if (layoutOnly) { log('PASS focused Draft A workspace and indicator controls'); return }
   }
   if (backtestsOnly || !focused) {
@@ -554,24 +557,21 @@ async function main() {
   await waitText('[data-testid="replay-progress"]', 'Complete', 30000)
   await fill('[aria-label="Inspect candle by UTC timestamp"]', '2026-11-09T14:32:00Z')
   await waitText('[data-testid="detail-close"]', '9')
-  await fill('[aria-label="Indicator name"]', 'Smoke SMA')
-  await fill('[aria-label="Indicator window"]', '3')
-  await clickButton('Add indicator')
-  await waitFor(async () => (await value('.indicator-list'))?.includes('Smoke SMA'), 'saved replay SMA')
-  await fill('[aria-label="Smoke SMA window"]', '2')
-  await clickButton('Update Smoke SMA')
+  await seedIndicatorFixtures({evaluate,clickButton,waitFor,waitText},[['Smoke SMA',3]])
+  await evaluate(`(async()=>{const list=await fetch('/api/indicators?symbol=AAPL&timeframe=1m').then(r=>r.json());
+    const id=list.instances.find(i=>i.name==='Smoke SMA').indicator_id;
+    const r=await fetch('/api/indicators/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:{window:2}})});
+    if(!r.ok)throw new Error(await r.text());})()`)
+  await refreshIndicatorFixtures({evaluate,clickButton,waitFor,waitText})
   await waitText('[aria-label="Indicator values"]', '10.5 price')
   assert.equal((await state()).indicators.find((item) => item.name === 'Smoke SMA').settings.window, 2)
-  log('Replay SMA window changed 3→2; displayed (12+9)/2 = 10.5')
+  log('Legacy Replay API fixture changed 3→2; inspector displays (12+9)/2 = 10.5')
 
   await fill('[aria-label="Select dashboard mode"]', 'live')
   await waitText('[data-testid="paper-cash"]', '$100000.00')
-  await waitFor(async()=>evaluate(`[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Add indicator' && !b.disabled)`),'ready live indicator panel')
+  await waitFor(()=>evaluate(`!document.querySelector('[data-testid="sma-toggle-10"]').disabled`),'ready live SMA grid')
   assert.ok(await evaluate(`document.querySelector('[data-testid="market-chart"] canvas')===window.__fullChartCanvas`),'full Replay/Live retains original chart canvas')
-  await fill('[aria-label="Indicator name"]', 'Fast SMA')
-  await fill('[aria-label="Indicator window"]', '1')
-  await clickButton('Add indicator')
-  await waitFor(async () => (await value('.indicator-list'))?.includes('Fast SMA'), 'fast SMA')
+  await seedIndicatorFixtures({evaluate,clickButton,waitFor,waitText},[['Fast SMA',1]])
   await clickButton('Ask about chart')
   await waitText('[data-testid="decision-answer-action"]', 'wait', 30000)
   await waitText('[data-testid="reviewer-verdict"]', 'accept')
@@ -589,9 +589,13 @@ async function main() {
     state, appendCandle, evidenceRoot, database, runPython, log })
   await decisionApiChecks({evaluate,fill,clickButton,waitText,waitFor,pageCdp,restartBackend,evidenceRoot,log})
   await continuousSessionChecks()
-  const sqliteRun = await execFileAsync(process.execPath,[path.join(root,'scripts','smoke-test.mjs'),'--sqlite-decisions-only'],
-    {cwd:root,env:{...process.env,OPENAI_API_KEY:''},timeout:120000,maxBuffer:2_000_000,windowsHide:true})
-  log(sqliteRun.stdout.trim())
+  // The new twenty-preset UI suite has its own bounded child. Retain the
+  // existing SQLite Decision timeout rather than folding extra work into it.
+  for (const [option, timeout] of [['--indicators-only',180000],['--sqlite-decisions-only',120000]]) {
+    const result = await execFileAsync(process.execPath,[path.join(root,'scripts','smoke-test.mjs'),option],
+      {cwd:root,env:{...process.env,OPENAI_API_KEY:''},timeout,maxBuffer:2_000_000,windowsHide:true})
+    log(result.stdout.trim())
+  }
   log(`PASS browser=Chrome backend=FastAPI UI=Vue SQLite=isolated provider=stubbed calls=${providerHarness.requests.length}`)
 }
 
@@ -608,13 +612,7 @@ async function strategyChecks(harness) {
       if(String(text).startsWith('SMA '))window.__strategyLabels.push(String(text));
       return draw.call(this,text,...args)
     }`)
-  for (const [name,window] of [['Strategy fast',1],['Strategy slow',2],['Unselected SMA',3]]) {
-    await waitFor(async()=>evaluate(`[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Add indicator' && !b.disabled)`),'indicator ready')
-    await fill('[aria-label="Indicator name"]',name)
-    await fill('[aria-label="Indicator window"]',window)
-    await clickButton('Add indicator')
-    await waitFor(async()=>(await value('.indicator-list'))?.includes(name),'indicator saved')
-  }
+  await seedIndicatorFixtures({evaluate,clickButton,waitFor,waitText},[['Strategy fast',1],['Strategy slow',2],['Unselected SMA',3]])
   const ids=await evaluate(`Object.fromEntries([...document.querySelector('[aria-label="Fast SMA"]').options].filter(o=>o.value).map(o=>[o.textContent.split(' · ')[0],o.value]))`)
   await fill('[aria-label="Fast SMA"]',ids['Strategy fast'])
   await fill('[aria-label="Slow SMA"]',ids['Strategy slow'])
@@ -715,13 +713,7 @@ async function chatComparisonChecks(harness) {
     await waitFor(async()=>evaluate(`document.querySelectorAll('[data-testid="chat-assistant-message"]').length===${count}`),'assistant response',30000)
     observations.push({question,text:await lastText(),result:await lastResult()})
   }
-  for (const [name,window] of [['Fast SMA',1],['Slow SMA',2]]) {
-    await waitFor(async()=>evaluate(`[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Add indicator' && !b.disabled)`),'indicator ready')
-    await fill('[aria-label="Indicator name"]',name)
-    await fill('[aria-label="Indicator window"]',window)
-    await clickButton('Add indicator')
-    await waitFor(async()=>(await value('.indicator-list'))?.includes(name),'indicator saved')
-  }
+  await seedIndicatorFixtures({evaluate,clickButton,waitFor,waitText},[['Fast SMA',1],['Slow SMA',2]])
   await send('What does WAIT mean in this app?',2)
   assert.equal(harness.requests.length,0)
   assert.ok((await lastText()).includes('Wait requires a flat position without an upward crossover'))
@@ -770,13 +762,7 @@ async function chatComparisonChecks(harness) {
 }
 
 async function chatChecks(harness) {
-  for (const [name, window] of [['Fast SMA', 1], ['Slow SMA', 2]]) {
-    await waitFor(async () => evaluate(`[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Add indicator' && !b.disabled)`), 'ready indicator controls')
-    await fill('[aria-label="Indicator name"]', name)
-    await fill('[aria-label="Indicator window"]', window)
-    await clickButton('Add indicator')
-    await waitFor(async () => (await value('.indicator-list'))?.includes(name), `${name} saved`)
-  }
+  await seedIndicatorFixtures({evaluate,clickButton,waitFor,waitText},[['Fast SMA', 1], ['Slow SMA', 2]])
   await waitFor(async () => evaluate(`Boolean(document.querySelector('[aria-label="Chat message"]:not(:disabled)'))`), 'ready assistant chat')
 
   const assistantCount = () => evaluate(`document.querySelectorAll('[data-testid="chat-assistant-message"]').length`)
@@ -861,13 +847,7 @@ async function chatChecks(harness) {
 
 async function chartAnalysisChecks(harness) {
   await waitFor(async()=>evaluate(`document.querySelectorAll('[aria-label="Inspect candle by UTC timestamp"] option').length===500`),'500 recent bars from 1,950 fixture candles')
-  for (const [name,window] of [['Fast SMA',1],['Slow SMA',2]]) {
-    await waitFor(async()=>evaluate(`[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Add indicator' && !b.disabled)`),'ready indicator controls')
-    await fill('[aria-label="Indicator name"]',name)
-    await fill('[aria-label="Indicator window"]',window)
-    await clickButton('Add indicator')
-    await waitFor(async()=>(await value('.indicator-list'))?.includes(name),`${name} saved`)
-  }
+  await seedIndicatorFixtures({evaluate,clickButton,waitFor,waitText},[['Fast SMA',1],['Slow SMA',2]])
   await waitFor(async()=>evaluate(`!document.querySelector('[data-testid="ask-about-chart"]').disabled`),'ready chart analysis')
   const saved = async () => JSON.parse(await runPython(['-c',
     `import sqlite3,json,sys; c=sqlite3.connect(sys.argv[1]); c.row_factory=sqlite3.Row; print(json.dumps([dict(r) for r in c.execute('SELECT d.decision_id,d.model,d.reviewer_model,d.image_sha256,d.answers_json,d.reviewer_answers_json,d.analyst_error,d.reviewer_error,s.snapshot_json FROM decision_records d JOIN decision_snapshots s USING(snapshot_id) ORDER BY d.rowid')]))`,database]))
@@ -1084,7 +1064,7 @@ async function continuousSessionChecks() {
   await waitExactText('[data-testid="socket-status"]','connected')
   await pageCdp.send('Network.setBlockedURLs',{urls:[]})
   await selectCompany()
-  await waitFor(async()=>evaluate(`!document.querySelector('.indicator-form button').disabled`),'replacement company chart and supporting load complete')
+  await waitFor(async()=>evaluate(`!document.querySelector('[data-testid="sma-toggle-10"]').disabled`),'replacement company chart and supporting load complete')
   await waitText('[data-testid="decision-readiness"]','Add two SMAs')
   assert.equal(await evaluate(`document.querySelector('[data-testid="ask-about-chart"]').disabled`),true,
     'loaded chart without an SMA pair still blocks model analysis')
