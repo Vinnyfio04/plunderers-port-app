@@ -27,10 +27,33 @@ async def listen_for_updates(
         await websocket.subscribe([symbol])
         if on_connected is not None:
             await on_connected()
-        await websocket.listen(on_message)
+        await _listen_once(websocket, on_message)
     finally:
         with suppress(asyncio.CancelledError, TimeoutError):
             await asyncio.wait_for(websocket.close(), timeout=2)
+        heartbeat = getattr(websocket, '_heartbeat_task', None)
+        if heartbeat is not None:
+            heartbeat.cancel()
+            with suppress(asyncio.CancelledError, TimeoutError):
+                await asyncio.wait_for(heartbeat, timeout=2)
+
+
+async def _listen_once(websocket, on_message: MessageHandler) -> None:
+    """Receive one subscription lifetime; the backend supervisor owns reconnects.
+
+    Pinned yfinance 1.8.0's listen() repeats an exhausted async iterator without
+    yielding on clean close. subscribe() already owns connection/heartbeat setup.
+    Confine its socket/decoder internals here until the pinned client fixes that
+    lifecycle; never spin or reconnect inside the receive loop.
+    """
+    async for raw in websocket._ws:
+        envelope = json.loads(raw)
+        encoded = envelope.get('message')
+        if not encoded:
+            continue  # Control/heartbeat frames are not market observations.
+        message = websocket._decode_message(encoded)
+        if message:
+            await on_message(message)
 
 
 def parse_integer(value: Any) -> int | None:

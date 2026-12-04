@@ -15,13 +15,15 @@ const env = { ...process.env, SMOKE_PYTHON: python, OPENAI_API_KEY: '', OPENAI_B
 env.SMOKE_EVIDENCE_DIR = path.join(directory, 'evidence')
 const core = [
   ['package-integrity', python, ['-m', 'pip', 'check']],
+  ['stream-lifecycle', python, ['-B', '-m', 'backend.check_stream_lifecycle']],
   ['sma-reference', python, ['-m', 'backend.check_sma_engine']],
+  ['decision-api', python, ['-B', '-m', 'backend.check_decision_api']],
   ['paper-session', python, ['-m', 'backend.check_paper_session']],
   ['page-account', process.execPath, ['--test', 'scripts/check-paper-session.mjs']],
   ['accounting', python, ['-m', 'backend.check_accounting']],
   ['backtests', python, ['-m', 'backend.check_backtests']],
   ['chat-memory', python, ['-m', 'backend.check_chat_memory']],
-  ['frontend-policy', process.execPath, ['--test', 'scripts/check-sma-strategy.mjs']],
+  ['frontend-policy', process.execPath, ['--test', 'scripts/check-sma-strategy.mjs', 'scripts/check-decision-readiness.mjs']],
   ['frontend-build', process.execPath, [path.join(root, 'frontend', 'node_modules', 'vite', 'bin', 'vite.js'), 'build'], path.join(root, 'frontend')],
 ]
 const browsers = [

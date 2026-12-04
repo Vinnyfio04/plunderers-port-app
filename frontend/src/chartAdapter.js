@@ -58,6 +58,7 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
       timeFormatter: formatChartTime,
     },
     rightPriceScale: {
+      autoScale: true,
       borderColor: 'rgba(255, 238, 196, 0.58)',
       scaleMargins: { top: 0.07, bottom: 0.31 },
     },
@@ -69,7 +70,7 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
       secondsVisible: false,
       rightOffset: 1,
       barSpacing: 36,
-      minBarSpacing: 5,
+      minBarSpacing: 0.5,
       fixRightEdge: true,
     },
   })
@@ -84,11 +85,6 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
     priceLineVisible: false,
   })
   const rightPriceScale = chart.priceScale('right')
-  const lockCurrentPriceRange = () => {
-    const range = rightPriceScale.getVisibleRange()
-    if (range) rightPriceScale.setVisibleRange(range)
-    return range
-  }
 
   const volumeSeries = chart.addSeries(HistogramSeries, {
     priceFormat: { type: 'volume' },
@@ -111,6 +107,7 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
   let indicatorSeries = []
   let indicatorInstances = []
   let isCapturing = false
+  let historyNavigationActive = false
   container.dataset.positionEntry = ''
   let entryPrice = null
   let entryLine = null
@@ -133,14 +130,12 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
   }
 
   const handleChartWheel = (event) => {
+    if (!isCapturing) historyNavigationActive = true
     if (!event.shiftKey || event.ctrlKey || event.metaKey) return
     // Capture Shift+wheel before the library interprets it as a zoom gesture.
     event.preventDefault()
     event.stopPropagation()
     if (isCapturing) return
-    // Freeze the price range at the start of every horizontal gesture. This
-    // also turns off autoscale if the user previously reset the price axis.
-    lockCurrentPriceRange()
     const timeScale = chart.timeScale()
     // Some browsers translate Shift+wheel into deltaX; others retain deltaY.
     const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
@@ -151,6 +146,13 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
     timeScale.scrollToPosition(timeScale.scrollPosition() + offset, false)
   }
   container.addEventListener('wheel', handleChartWheel, { capture: true, passive: false })
+  const armHistoryNavigation = (event) => {
+    const point = event.touches?.[0] ?? event
+    const x = point.clientX-container.getBoundingClientRect().left
+    if (!isCapturing && x>=0 && x<chart.timeScale().width()) historyNavigationActive = true
+  }
+  container.addEventListener('mousedown',armHistoryNavigation,{capture:true,passive:true})
+  container.addEventListener('touchstart',armHistoryNavigation,{capture:true,passive:true})
 
   const applyCandleData = (ordered) => {
     candleSeries.setData(
@@ -239,6 +241,8 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
     if (!range) return
     const priceRange = rightPriceScale.getVisibleRange()
     if (priceRange) container.dataset.chartVisiblePriceRange = JSON.stringify(priceRange)
+    container.dataset.chartAutoPrice = String(rightPriceScale.options().autoScale)
+    container.dataset.chartVisibleLogicalRange = JSON.stringify(range)
     const span = range.to - range.from
     const width = chart.timeScale().width()
     if (span > 0 && width > 0) {
@@ -255,14 +259,52 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
   const onRange = (range) => {
     syncMapBackground(range)
     if (!range) return
-    if (range.from < 5 && !isCapturing) onLoadOlder()
+    if (range.from < 5 && historyNavigationActive && !isCapturing) onLoadOlder()
   }
   chart.timeScale().subscribeVisibleLogicalRangeChange(onRange)
   chart.timeScale().fitContent()
-  lockCurrentPriceRange()
   syncMapBackground(chart.timeScale().getVisibleLogicalRange())
+  // Price-axis drag/reset can change the range without changing the time scale.
+  let scaleSyncFrame = null
+  const syncAfterGesture = () => {
+    if (scaleSyncFrame !== null) return
+    scaleSyncFrame = requestAnimationFrame(() => {
+      scaleSyncFrame = null
+      if (container.isConnected) syncMapBackground(chart.timeScale().getVisibleLogicalRange())
+    })
+  }
+  container.addEventListener('mouseup', syncAfterGesture)
+  container.addEventListener('dblclick', syncAfterGesture)
+  container.addEventListener('wheel', syncAfterGesture, { passive: true })
 
   return {
+    preserveView() {
+      if (isCapturing) return null
+      const logical = chart.timeScale().getVisibleLogicalRange()
+      const price = rightPriceScale.getVisibleRange()
+      const autoPrice = rightPriceScale.options().autoScale
+      return () => {
+        if (isCapturing || !container.isConnected) return
+        if (logical) chart.timeScale().setVisibleLogicalRange(logical)
+        if (autoPrice) rightPriceScale.setAutoScale(true)
+        else if (price) rightPriceScale.setVisibleRange(price)
+        syncMapBackground(chart.timeScale().getVisibleLogicalRange())
+      }
+    },
+    fitContent() {
+      if (isCapturing) return
+      historyNavigationActive = false
+      // Fit every loaded bar even on a narrow screen; this is an explicit user action.
+      chart.timeScale().applyOptions({ minBarSpacing: Math.min(0.5, Math.max(1,chart.timeScale().width())/(candlesByTime.size+4)) })
+      rightPriceScale.setAutoScale(true)
+      chart.timeScale().fitContent()
+      syncAfterGesture()
+    },
+    resetPriceScale() {
+      if (isCapturing) return
+      rightPriceScale.setAutoScale(true)
+      syncAfterGesture()
+    },
     setStrategyMarkers(markers) {
       const key = JSON.stringify(markers)
       if (key === strategyMarkerKey) return
@@ -277,6 +319,7 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
       if (!isCapturing) applyStrategyMarkers()
     },
     setCandles(history, preserveView = true) {
+      if (preserveView !== true) historyNavigationActive = false
       const visible = preserveView === true ? chart.timeScale().getVisibleRange() : null
       candlesByTime.clear()
       for (const candle of history) candlesByTime.set(toChartTime(candle.timestamp), {...candle,time:toChartTime(candle.timestamp)})
@@ -287,16 +330,16 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
       else if (preserveView === 'latest') {
         rightPriceScale.setAutoScale(true)
         chart.timeScale().fitContent()
-        lockCurrentPriceRange()
       } else if (!preserveView && history.length) {
         rightPriceScale.setAutoScale(true)
         chart.timeScale().setVisibleLogicalRange({from:-2,to:Math.min(120,history.length)})
-        lockCurrentPriceRange()
       }
+      syncAfterGesture()
     },
     setIndicators(instances) {
       indicatorInstances = instances
       if (!isCapturing) applyIndicatorData(indicatorInstances)
+      syncAfterGesture()
     },
     updateCandle(candle) {
       const normalized = {
@@ -330,6 +373,7 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
                 },
           ),
         )
+        syncAfterGesture()
         return
       }
       candleSeries.update({
@@ -351,6 +395,7 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
                   : `${DOWN_COLOR}99`,
             },
       )
+      syncAfterGesture()
     },
     setPositionEntry(price) {
       entryPrice = Number.isFinite(price) && price > 0 ? price : null
@@ -359,6 +404,7 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
     async captureThrough(cutoffTimestamp, frozenIndicators, snapshotCandles) {
       const originalRange = chart.timeScale().getVisibleRange()
       const originalPriceRange = rightPriceScale.getVisibleRange()
+      const originalAutoPrice = rightPriceScale.options().autoScale
       const cutoffTime = toChartTime(cutoffTimestamp)
       const frozenCandles = (snapshotCandles ?? [...candlesByTime.values()])
         .map((candle) => ({ ...candle, time: toChartTime(candle.timestamp) }))
@@ -388,17 +434,27 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
         applyIndicatorData(indicatorInstances)
         applyStrategyMarkers()
         if (originalRange) chart.timeScale().setVisibleRange(originalRange)
-        if (originalPriceRange) rightPriceScale.setVisibleRange(originalPriceRange)
+        if (originalAutoPrice) rightPriceScale.setAutoScale(true)
+        else if (originalPriceRange) rightPriceScale.setVisibleRange(originalPriceRange)
+        syncAfterGesture()
       }
     },
     destroy() {
+      if (scaleSyncFrame !== null) cancelAnimationFrame(scaleSyncFrame)
       container.removeEventListener('wheel', handleChartWheel, true)
+      container.removeEventListener('mousedown',armHistoryNavigation,true)
+      container.removeEventListener('touchstart',armHistoryNavigation,true)
+      container.removeEventListener('mouseup', syncAfterGesture)
+      container.removeEventListener('dblclick', syncAfterGesture)
+      container.removeEventListener('wheel', syncAfterGesture)
       chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange)
       chart.unsubscribeCrosshairMove(handleCrosshairMove)
       container.style.removeProperty('--chart-map-size')
       container.style.removeProperty('--chart-map-x')
       delete container.dataset.chartVisibleSpan
       delete container.dataset.chartVisiblePriceRange
+      delete container.dataset.chartAutoPrice
+      delete container.dataset.chartVisibleLogicalRange
       chart.remove()
     },
   }

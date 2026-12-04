@@ -3,8 +3,10 @@
 Reviewed November 29, 2026 against `paper-trading-refinement`, application commit `a7e31e498b704fe78a75edea1e03afd2187212dc`.
 
 - [Project README](../README.md): current capabilities, setup, startup, APIs and check commands.
+- [Workspace](workspace.md): five icon menus, right-side desktop panel, grouped tools and keyboard/mobile behavior.
 - [Architecture and data flow](design-pipeline.md): source ownership, storage, chart, strategy, manual account, agent and backtest boundaries.
 - [SMA strategy and backtesting](strategy-workstation.md): definitions, execution assumptions, accounting and interpretation of results.
+- [Decision API](decision-api.md): actual separate Strategy account, frozen evidence, explanations, request recovery and advisory-only execution boundary.
 - [Manual paper trading](paper-trading.md): $100,000 page account, transactions, average-entry line and refresh reset.
 - [Chart history ranges](history-windows.md): configured horizons, paging, cache, revisions and provenance.
 - [Part 4.1 acceptance](assignment_instructions.md): original supplied requirements and current evidence/gaps.

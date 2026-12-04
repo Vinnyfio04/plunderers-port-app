@@ -4,7 +4,7 @@ Reviewed November 29, 2026 against application commit `a7e31e4`. [Manual paper t
 
 ## Using the workstation
 
-Every Workspace section starts collapsed after refresh. Open Indicators and create two saved SMAs with different lengths. In SMA Strategy choose the shorter fast SMA, the longer slow SMA and a positive whole-share entry size, then apply. A third indicator does not silently replace the chosen pair. Update changes a saved window. Delete removes the configuration/line and clears any applied pair and markers using that ID; saved historical snapshots and runs are preserved.
+Workspace menus start closed after refresh. Open the Indicators icon and its Indicator setup tab to create two saved SMAs with different lengths. In its SMA strategy tab choose the shorter fast SMA, the longer slow SMA and a positive whole-share entry size, then apply. Decision analysis and Backtesting are adjacent tabs in the same panel. A third indicator does not silently replace the chosen pair. Update changes a saved window. Delete removes the configuration/line and clears any applied pair and markers using that ID; saved historical snapshots and runs are preserved.
 
 The preview shows the selected candle's Python crossover and an account-action suggestion using **current private page cash/holdings**, even when inspecting an old candle. It creates no trade and is not a historical account reconstruction. Manual Buy/Sell requires the user's action; Replay is read only. To evaluate historical trading, open Backtesting, use the loaded chart range or enter a stored range, review settings/mode and run explicitly.
 
@@ -18,7 +18,7 @@ Upward means preceding fast-minus-slow <= 0 followed by > 0. Downward means >= 0
 
 The shared Python engine uses Decimal precision 50 and emits numeric JSON. Batch calculation sums whole windows; incremental calculation maintains a rolling sum and rebuilds a changed suffix for revisions. Reference tests compare identical eligible input with installed pandas trailing `rolling(N,min_periods=N,center=False).mean()` at absolute 1e-10 / relative 1e-12. Tests cover every prefix, maximum window, ties, formation/completion, revisions and future-input invariance. This validates the stated definition, not agreement with a platform using different sessions/adjustments/missing-bar rules.
 
-The preview/backtest policy enters the configured whole-share quantity on an upward crossover while flat if indicative cash covers the close-price estimate. It closes the entire holding on a downward crossover. Otherwise it holds a position or waits while flat, without adding to an existing holding. Missing/warming/partial evidence suppresses action; a pending backtest order prevents another submission. Agent assessment has its own reviewer checks against the disclosed hypothetical reference account, including one-share affordability, and never executes this policy.
+The preview/backtest policy enters the configured whole-share quantity on an upward crossover while flat if indicative cash covers the close-price estimate. It closes the entire holding on a downward crossover. Otherwise it holds a position or waits while flat, without adding to an existing holding. Missing/warming/partial evidence suppresses action; a pending backtest order prevents another submission. Agent assessment now checks the separate actual Strategy paper account, full configured quantity, share limits, account version and evidence validity. It never executes this policy; see [Decision API](decision-api.md).
 
 ## Historical execution and availability
 

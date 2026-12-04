@@ -179,7 +179,7 @@ class EngineChecks(unittest.TestCase):
                 self.assertEqual(paper.snapshot('AAPL'),before)
                 self.assertEqual(paper.connection.execute('PRAGMA foreign_key_check').fetchall(),[])
                 store.close()
-                paper.connection.execute("INSERT INTO schema_migrations VALUES (6,'TEST DATA')")
+                paper.connection.execute("INSERT INTO schema_migrations VALUES (7,'TEST DATA')")
                 paper.connection.commit()
                 with self.assertRaises(RuntimeError):
                     prepare_database(path)

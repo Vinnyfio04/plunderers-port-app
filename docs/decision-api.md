@@ -1,0 +1,49 @@
+# Decision API — Feature 1
+
+Feature 1 is advisory. It cannot create orders or fills. A valid model assessment and execution permission are separate facts.
+
+Workspace location: open **Indicators** (chart-line icon), then **Decision analysis**. Indicator setup, SMA strategy and Backtesting are adjacent tabs. The existing saved-decision voice controls are under **Chat**.
+
+## Account and evidence
+
+The first explicit chart-assessment request (or POST `/api/strategy-account`) creates a backend-owned **Strategy paper account**, initially $100,000 and flat. GET `/api/strategy-account` does not create it. All tabs share this account. It persists through reload/restart, unlike the separate private manual page account. No manual balance, holding, transaction or average-entry line is sent to the provider. Archived account/automation rows and backtest accounts remain separate.
+
+The Strategy account currently has fixed limits of 100 entry shares and 1,000 position shares, no margin/shorting and no pending orders because execution is disabled. POST `/api/strategy-account/reset` requires `request_id` and `expected_version`; it resets only that account, increments its version and retains old assessment evidence. Reusing the reset ID returns the original response; conflicting/stale versions return 409.
+
+POST `/api/decision-snapshots` accepts `symbol`, `timeframe`, `cutoff`, up to 200 six-field completed candles, optional selected `fast_id`/`slow_id`, `quantity` (default 1) and `data_mode` (`live` or `replay`). AAPL is the currently supported instrument. The server verifies prices/completion against bounded stored history, calculates SMA warm-up with the shared engine, freezes actual Strategy account state/version and records source/receipt/session/completion/revision-cursor context. If no pair was applied, the existing shortest/longest saved-SMA selection is recorded explicitly. Missing/insufficient evidence cannot approve an action.
+
+Decision Analysis requires two saved SMAs with different lengths on the selected symbol/timeframe, with comparable previous/current values at a completed, fully covered candle. The panel explains readiness and disables **Ask about chart** until these conditions hold; **Open indicator setup** opens the existing controls. No indicators are created automatically. Missing/invalid pairs or insufficient warm-up return HTTP 422 with `detail.code=decision_setup_required`, an actionable `message`, a specific `reason` and both role statuses `not_run`. No decision/model request is created. `purpose=chat_context` permits a contextual snapshot without ready SMAs so general chat/rule questions remain available; submitting that snapshot for analysis still enforces the same prerequisites.
+
+New evidence uses `evidence_hash_version=2`: integral floats and integers have the same canonical representation (`346.0` equals `346`), while nonintegral prices retain full precision and nullable volume stays null. Both snapshot creation and later validation use this representation. Genuine candle, completion or indicator revisions still invalidate evidence. For version-1 archives the original raw hash is verified first, then compared semantically with current evidence; stored records and IDs are never rewritten.
+
+Snapshots expire for current use after 60 seconds. Historical/replay candles can support labeled analysis using the account captured **now**, not a reconstructed historical portfolio. They cannot authorize current execution. Null volume means unknown.
+
+## Assessment, checks and explanation
+
+POST `/api/decisions` accepts `request_id`, `snapshot_id`, matching `symbol`/`timeframe`/`cutoff` and the matching chart `image_data_url`. If a caller omits request_id, snapshot_id is used for compatibility. The server validates PNG checksums/pixel data/size, then reserves the request before calling the provider. The analyst receives the image and frozen numerical/account evidence through the documented Decisions API. The reviewer separately checks the same evidence and actual analyst answers. Two model passes do not guarantee correctness or independence.
+
+Python checks the crossover, flat/held position, full configured entry cost in integer cents, account limits, available evidence, visual disagreement and reviewer acceptance. Buy requires an upward crossover while flat. A downward crossover exits a held position; otherwise hold while invested or wait while flat. No pyramiding is allowed. Unknown evidence, refusals, invalid answers, provider failures and reviewer disagreement block approval. Returned model confidence/choice probability is not probability of profit.
+
+After provider work, short serialized persistence rechecks account identity/state/version, snapshot age, stored candles/completion, indicators and SMA values. Concurrent reset, revision or settings changes invalidate the assessment. Provider waits never hold the market-write queue.
+
+The response includes `assessment_status` (`passed`, `blocked`, `outdated`, `unavailable`), `assessment_passed`, `explanation` with exact factual evidence, `current_validity`, `execution`, `audit`, both models' structured answers and the frozen snapshot. `final_check.estimated_effect` is an unapplied estimate, not an executed trade. `execution.status` is always `not_submitted` and `eligible_for_automation` is always false for Feature 1. Execution blockers disclose historical cutoffs, market/session/source limitations and the Feature-1 restriction. The existing Decision Analysis panel displays these distinctions and an expandable evidence record.
+
+Explicit `analyst_status` and `reviewer_status` distinguish `not_run`, `failed`, `invalid_response` and `completed`. An unavailable analyst response is shown as such; a reviewer that was skipped is shown as **Not run**, rather than rendering empty “Missing” answers.
+
+## Idempotency and recovery
+
+The request ID is bound to the snapshot and PNG hash. Repeating a completed identical request returns the saved decision without another model call; changed evidence or an in-flight/interrupted request returns 409. GET `/api/decision-requests/{request_id}` returns processing/complete/interrupted state and any saved response, with refreshed account/expiry and market/indicator evidence validity. Startup marks unfinished requests interrupted; it does not retry paid calls. Recover last request checks status and resubmits only an ID/evidence pair that never reached the backend. A new assessment is an explicit new model request.
+
+Schema 6 adds Strategy account/position/reset-event and decision-request tables through the central migration pipeline. The decision record and completed request response commit together. Existing snapshot/decision IDs and images remain valid historical records. Legacy hypothetical-reference snapshots must be recaptured before new assessment.
+
+## Verification
+
+`python -B -m backend.check_decision_api` exercises constructed account/market/model fixtures through FastAPI using a separate temporary database. `node scripts/smoke-test.mjs` starts/stops isolated services and real Chrome, including visible explanations, private-account isolation, Strategy reset invalidation and saved request/account recovery after restart. `node scripts/check-project.mjs` includes the new API contract group. See verification.md for observed passes, failures and live-provider limits; these commands are not a claim of live Yahoo streaming or future trading performance.
+
+The canonical SmokeTest also runs `node scripts/smoke-test.mjs --sqlite-decisions-only`: native SQLite REAL history with CSV disabled, real browser setup/warm-up controls, typed 422 errors without provider calls, answer/image/persistence agreement and unchanged accounts/orders/fills. Optional `node --env-file=.env scripts/smoke-test.mjs --sqlite-decisions-only --recorded-sqlite --live-model` uses the private key and a disposable read-only backup of recorded project history for one actual analyst/reviewer assessment. Only the copy receives test indicators/decisions; production history, accounts and archives remain intact. The clock is fixed at the last saved receipt, so this is recorded-history evidence, not fresh live streaming.
+
+Architecture references: [QuantConnect execution separation](https://www.quantconnect.com/docs/v2/writing-algorithms/algorithm-framework/execution/key-concepts), [Alpaca AI order audit](https://alpaca.markets/learn/ai-agent-audit-trail-alpaca-paper-order), [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions). This application uses its own local simulator; these sources are architectural comparisons, not broker integrations.
+
+The initial December 3 real-provider attempt returned HTTP 401 (`expired_secret_key`). After the student privately replaced the key, authentication and `node --env-file=.env scripts/smoke-test.mjs --decisions-only --live-model` passed: actual gpt-6-luna analyst wait/downward/sufficient, reviewer accept, UI/SQLite answer agreement and PNG-hash agreement, with zero orders/fills. This is real model evidence on synthetic market data, not Yahoo live streaming. See [safe observations](evidence/decision-api-live-auth-20261203/observed.json) and the verification log for the earlier failure and resolution.
+
+December 4: the recorded-SQLite real-model command also passed. Both roles returned complete answers and current evidence stayed valid. The analyst's wait/upward proposal conflicted with the strategy; reviewer and Python rejected it with factual explanations. No retry was used to obtain approval, and no account/order/fill changed. See [recorded SQLite observations](evidence/decision-sqlite-live-1796410285116/observed.json). All ten core groups, the complete offline browser SmokeTest and the focused chat browser regression passed; failed correction cycles remain in verification.md.

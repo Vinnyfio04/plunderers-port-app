@@ -10,7 +10,8 @@ export async function indicatorDeletionChecks({ evaluate, fill, clickButton, wai
   const instances = () => evaluate(`fetch('/api/indicators?symbol=AAPL&timeframe=1m').then(r=>r.json()).then(v=>v.instances)`)
   const chartIds = () => evaluate(`JSON.parse(document.querySelector('[data-testid="market-chart"]').dataset.indicatorIds || '[]')`)
   const screenshot = async (name) => {
-    await evaluate(`document.querySelector('[data-testid="indicator-dock"]').open=true;document.querySelector('.indicator-dock').scrollIntoView({block:'nearest'});window.scrollTo(0,0)`)
+    await fill('[aria-label="Indicator type"]','sma')
+    await evaluate(`document.querySelector('.indicator-dock').scrollIntoView({block:'nearest'});window.scrollTo(0,0)`)
     await fs.writeFile(path.join(directory,name),Buffer.from((await pageCdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'))
   }
   for (const [name,window] of [['Delete fast',1],['Delete slow',2]]) {
@@ -57,7 +58,9 @@ export async function indicatorDeletionChecks({ evaluate, fill, clickButton, wai
   assert.equal(missing,404)
   assert.equal(await frozen(),frozenBefore,'historical assessment snapshot retained byte-for-byte')
   await screenshot('after_delete.png')
+  await evaluate(`window.__indicatorDeleteOldDocument=true`)
   await pageCdp.send('Page.reload',{ignoreCache:true})
+  await waitFor(async()=>evaluate(`!window.__indicatorDeleteOldDocument && Boolean(document.querySelector('[aria-label="Select dashboard mode"]'))`),'new document after indicator deletion reload')
   await waitText('.indicator-list','Delete slow')
   assert.ok(!await evaluate(`[...document.querySelectorAll('.indicator-card strong')].some(v=>v.textContent==='Delete fast')`),'deletion survives page reload')
   await fill('[aria-label="Select dashboard mode"]','replay')

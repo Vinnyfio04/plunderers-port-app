@@ -1,6 +1,7 @@
 import asyncio
 from datetime import datetime, timezone
 import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +48,8 @@ from backend.accounting import quote_entry
 from backend.paper_session import execute_trade
 from backend.backtesting import settings as backtest_settings, run_backtest, digest as backtest_digest
 from backend.backtest_store import BacktestStore, RequestConflict, load_dataset
+from backend.decision_state import DecisionConflict
+from backend.decision_policy import digest, current_validity, evidence_explanation, execution_context, sma_setup, DecisionSetupRequired
 
 
 DATABASE_PATH = database_path()
@@ -87,6 +90,7 @@ decision_store = DecisionStore(
         str(Path(__file__).resolve().parent / "data" / "decision-captures"),
     ),
 )
+decision_store.recover_requests()
 LIVE_FEED_ENABLED = os.getenv("MARKET_LIVE_FEED", "1") == "1"
 PAPER_FIXTURE_ENABLED = os.getenv("MARKET_PAPER_FIXTURE", "0") == "1"
 
@@ -280,6 +284,9 @@ def history_result(timeframe: Timeframe, as_of: datetime | None = None, limit=20
     result['next_before'] = pairs[-limit][0]['timestamp'] if len(pairs)>limit else None
     result['candles'] = [c for c,s in pairs[-limit:]]
     result['status'] = [s for c,s in pairs[-limit:]]
+    result.update(source='TEST DATA CSV development fixture',data_kind='test',
+                  latest_source_time=result['candles'][-1]['timestamp'] if result['candles'] else None,
+                  latest_receipt_time=None,market=market_status())
     return result
 
 
@@ -370,10 +377,13 @@ async def market_fixture(payload: dict[str, Any] = Body(...)):
 @app.post("/api/decision-snapshots", status_code=201)
 def create_decision_snapshot(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     try:
+        if payload.get('symbol') != HISTORY_SYMBOL:
+            raise ValueError('Only the workstation AAPL instrument is supported.')
         tf = str(payload.get('timeframe','1m'))
         from datetime import timedelta
         bound = (parse_utc(str(payload.get('cutoff','')))+timedelta(minutes={'1m':1,'5m':5,'15m':15,'1h':60,'1d':1440}[tf])).isoformat()
         context = history_result(tf,limit=12000,before=bound)
+        context.update(feed_status=candle_hub.feed_status.get(HISTORY_SYMBOL,'unknown'))
         return decision_store.create_snapshot(
             symbol=str(payload.get("symbol", "")),
             timeframe=str(payload.get("timeframe", "")),
@@ -381,16 +391,29 @@ def create_decision_snapshot(payload: dict[str, Any] = Body(...)) -> dict[str, A
             candles=payload.get("candles"),
             context=context,
             fast_id=payload.get('fast_id'), slow_id=payload.get('slow_id'),
+            quantity=payload.get('quantity',1), data_mode=payload.get('data_mode','live'),
+            purpose=payload.get('purpose','decision'),
         )
-    except (ValueError,KeyError) as error:
+    except DecisionSetupRequired as error:
+        raise HTTPException(status_code=422,detail=error.detail) from error
+    except (ValueError,KeyError,TypeError) as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
 
 
 @app.post("/api/decisions", status_code=201)
 def create_decision(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
     snapshot_id = str(payload.get("snapshot_id", "")).strip()
+    request_id = payload.get('request_id', snapshot_id)
+    claimed = False
+    started = time.monotonic()
     try:
         snapshot = decision_store.get_snapshot(snapshot_id)
+        if snapshot.get('schema_version') != 2:
+            raise ValueError('Legacy reference-account snapshot; recapture with the Strategy account.')
+        pair = snapshot.get('sma_pair',{})
+        sma_setup(snapshot['indicators'],snapshot['cutoff'],pair.get('fast_id'),pair.get('slow_id'))
+        if not snapshot['python_crossover']['available']:
+            raise DecisionSetupRequired('insufficient_sma_history','SMA evidence is unavailable; configure this chart and recapture.')
         for request_key, snapshot_key in (
             ("symbol", "symbol"),
             ("timeframe", "interval"),
@@ -401,14 +424,33 @@ def create_decision(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
                     "The chart metadata does not match the saved snapshot; recapture the chart."
                 )
         image = decode_png(payload.get("image_data_url"))
-        provider, base_url, api_key = provider_settings()
+        request_hash = digest(dict(snapshot_id=snapshot_id, image_sha256=image.sha256))
+        def serial(call):
+            return asyncio.run_coroutine_threadsafe(writer.run(call), writer_loop).result()
+        def claim():
+            # Bind the image before any paid request; a second image cannot reuse this snapshot.
+            decision_store.bind_capture(snapshot_id,image)
+            return decision_store.claim_request(request_id,request_hash,snapshot_id)
+        previous = serial(claim)
+        if previous:
+            return refresh_decision_validity(previous)
+        claimed = True
         timeout = float(os.getenv("DECISION_TIMEOUT_SECONDS", "30"))
         request_body = decision_request(snapshot, payload["image_data_url"])
         analyst_error = None
         reviewer_error = None
         analyst_response: dict[str, Any] = {}
         reviewer_response: dict[str, Any] = {}
+        provider = 'unavailable'
+        provider_calls = 0
+        validity = current_validity(snapshot, decision_store.strategy_accounts.get(snapshot['symbol']))
         try:
+            if not validity['valid']:
+                raise ValueError('Snapshot is outdated: '+', '.join(validity['reasons']))
+            if not snapshot['python_crossover']['available']:
+                raise ValueError('Comparable completed SMA history is unavailable; select a valid pair and recapture.')
+            provider, base_url, api_key = provider_settings()
+            provider_calls += 1
             analyst_response = call_decision_provider(
                 request_body, url=base_url, api_key=api_key, timeout=timeout,
             )
@@ -424,6 +466,7 @@ def create_decision(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
         if analyst_valid and not analyst_error:
             reviewer_body = review_request(snapshot, payload["image_data_url"], answers)
             try:
+                provider_calls += 1
                 reviewer_response = call_decision_provider(
                     reviewer_body, url=base_url, api_key=api_key, timeout=timeout,
                 )
@@ -442,16 +485,41 @@ def create_decision(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
         final_check, rule_reasons = final_rule_check(snapshot, answers, reviewer_answers)
         reasons.extend(rule_reasons)
         orders_unchanged = True  # Analysis has no path to the page-only manual account.
-        eligible = not reasons
         # Provider calls ran outside the write queue. Persist only the result in FIFO order.
         def save():
+            validity = current_validity(snapshot, decision_store.strategy_accounts.get(snapshot['symbol']))
+            from datetime import timedelta
+            bound = (parse_utc(snapshot['cutoff'])+timedelta(minutes={'1m':1,'5m':5,'15m':15,'1h':60,'1d':1440}[snapshot['interval']])).isoformat()
+            context = history_result(snapshot['interval'],limit=12000,before=bound)
+            if not decision_store.evidence_matches(snapshot,context):
+                validity['valid'] = False
+                validity['reasons'].append('market_or_indicator_evidence_changed')
+            if not validity['valid']:
+                reasons.extend('Outdated assessment: '+item for item in validity['reasons'])
+            assessment_passed = not reasons
+            latest = history_result(snapshot['interval'],limit=2)
+            latest['feed_status'] = candle_hub.feed_status.get(HISTORY_SYMBOL,'unknown')
+            completed = [s['timestamp'] for s in latest['status'] if s['interval_ended'] and s.get('coverage_complete')]
+            execution = execution_context(snapshot, latest, max(completed,default=None))
+            execution['account_unchanged'] = 'strategy_account_changed' not in validity['reasons']
+            final_check['passed'] = assessment_passed
+            explanation = evidence_explanation(snapshot,final_check,reasons)
+            assessment = dict(assessment_passed=assessment_passed,
+                analyst_status='not_run' if provider_calls == 0 else 'failed' if analyst_error else 'completed' if analyst_valid else 'invalid_response',
+                reviewer_status='not_run' if provider_calls < 2 else 'failed' if reviewer_error else 'invalid_response' if invalid_review else 'completed',
+                assessment_status='outdated' if not validity['valid'] else 'unavailable' if analyst_error else 'passed' if assessment_passed else 'blocked',
+                explanation=explanation, current_validity=validity, execution=execution,
+                audit=dict(schema_version=2,strategy_version=snapshot['strategy_version'],
+                           latency_ms=round((time.monotonic()-started)*1000),provider_calls=provider_calls,
+                           analyst_usage=analyst_response.get('usage'),reviewer_usage=reviewer_response.get('usage')))
+            final_check['assessment'] = assessment
             return decision_store.save_decision(
             snapshot=snapshot,
             image=image,
             provider=provider,
             model=str(analyst_response.get("model", request_body["model"])),
             answers=answers,
-            eligible=eligible,
+            eligible=False,  # No Feature-1 decision may authorize or submit an order.
             reasons=reasons,
             paper_orders_unchanged=orders_unchanged,
             reviewer_model=(str(reviewer_response.get("model", "gpt-6-luna"))
@@ -460,10 +528,66 @@ def create_decision(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
             final_check=final_check,
             analyst_error=analyst_error,
             reviewer_error=reviewer_error,
+            request_id=request_id, assessment=assessment,
             )
-        return asyncio.run_coroutine_threadsafe(writer.run(save),writer_loop).result()
-    except ValueError as error:
+        return serial(save)
+    except DecisionSetupRequired as error:
+        if claimed:
+            decision_store.interrupt_request(request_id)
+        raise HTTPException(status_code=422,detail=error.detail) from error
+    except DecisionConflict as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except (ValueError,TypeError) as error:
+        if claimed:
+            decision_store.interrupt_request(request_id)
         raise HTTPException(status_code=422, detail=str(error)) from error
+    except Exception:
+        if claimed:
+            decision_store.interrupt_request(request_id)
+        raise
+
+
+def refresh_decision_validity(result):
+    snapshot = result['snapshot']
+    validity = current_validity(snapshot, decision_store.strategy_accounts.get(snapshot['symbol']))
+    from datetime import timedelta
+    bound = (parse_utc(snapshot['cutoff'])+timedelta(minutes={'1m':1,'5m':5,'15m':15,'1h':60,'1d':1440}[snapshot['interval']])).isoformat()
+    if not decision_store.evidence_matches(snapshot,history_result(snapshot['interval'],limit=12000,before=bound)):
+        validity['valid'] = False
+        validity['reasons'].append('market_or_indicator_evidence_changed')
+    result['current_validity'] = validity
+    return result
+
+
+@app.get('/api/decision-requests/{request_id}')
+def decision_request_status(request_id: str):
+    try:
+        result = decision_store.request_status(request_id)
+        if result['response']:
+            refresh_decision_validity(result['response'])
+        return result
+    except KeyError as error:
+        raise HTTPException(status_code=404,detail='Decision request not found.') from error
+
+
+@app.get('/api/strategy-account')
+def strategy_account():
+    return decision_store.strategy_accounts.get()
+
+
+@app.post('/api/strategy-account',status_code=201)
+def create_strategy_account():
+    return decision_store.strategy_accounts.ensure()
+
+
+@app.post('/api/strategy-account/reset')
+def reset_strategy_account(payload: dict = Body(...)):
+    try:
+        return decision_store.strategy_accounts.reset(payload.get('request_id'),payload.get('expected_version'))
+    except DecisionConflict as error:
+        raise HTTPException(status_code=409,detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=422,detail=str(error)) from error
 
 
 @app.get("/api/decisions/{decision_id}/capture")

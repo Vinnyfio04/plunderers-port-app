@@ -1,0 +1,5 @@
+# Prompt 80 — Restore adaptive chart scaling
+
+The student reported that chart zoom-out was trapped around a ten-cent price range, then clarified: “I did not realize the original 'issue' the zooming had was intentionally how trading view displays their chart. We can reimplement that as long as it makes it easier to see the chart.”
+
+The clarification supersedes prompt 73's permanent automatic-price lock. Restore native automatic price fitting as the default, retain explicit manual price-axis scaling, and keep Shift+wheel horizontal panning without changing horizontal zoom. Allow a wider time overview and provide clear Fit chart/Auto price recovery controls. Preserve the autoscale/manual mode through Workspace changes and frozen model captures, along with all data, indicators, chart functions and existing Workspace features. Use the installed library and no new dependencies. Verify real browser gestures, readable broad/narrow price windows, fitting all loaded bars, manual mode, Workspace/capture mode recovery, and existing app checks. No commit before student review.

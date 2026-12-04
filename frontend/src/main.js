@@ -1,9 +1,11 @@
-import { computed, createApp, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, createApp, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { evaluateSmaStrategy } from './smaStrategy.js'
 import { createCandleChart } from './chartAdapter.js'
 import { createHistoryCache, INITIAL_HISTORY_BARS } from './historyCache.js'
 import BacktestPanel from './BacktestPanel.js'
 import { newPaperSession, selectedAccount } from './paperSession.js'
+import { decisionReadiness, decisionErrorMessage } from './decisionReadiness.js'
+import { WORKSPACE_MENUS, INDICATOR_TABS, DETAIL_TABS, workspaceIcon } from './workspaceNavigation.js'
 import brandLogo from './assets/treasure-map.png'
 import './style.css'
 
@@ -71,6 +73,28 @@ function formatMoney(value) {
 createApp({
   setup() {
     const chartContainer = ref(null)
+    const activeWorkspace = ref(null)
+    const indicatorTab = ref('setup')
+    const detailTab = ref('candle')
+    const workspacePanel = ref(null)
+    let workspaceLayoutGeneration = 0
+    const openWorkspace = (menu, tab = null) => {
+      const restore = Boolean(activeWorkspace.value) !== Boolean(menu) ? chartAdapter?.preserveView() : null
+      const generation = ++workspaceLayoutGeneration
+      activeWorkspace.value = menu
+      if (menu === 'indicators' && tab) indicatorTab.value = tab
+      if (menu === 'details' && tab) detailTab.value = tab
+      nextTick(() => {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (generation === workspaceLayoutGeneration) restore?.()
+        }))
+      })
+    }
+    const closeWorkspace = () => {
+      const menu = activeWorkspace.value
+      openWorkspace(null)
+      nextTick(() => document.querySelector(`[data-testid="workspace-menu-${menu}"]`)?.focus({preventScroll:true}))
+    }
     const candles = ref([])
     const selectedCandle = ref(null)
     const mode = ref('live')
@@ -132,6 +156,31 @@ createApp({
     const decisionImage = ref('')
     const decisionError = ref('')
     const decisionLoading = ref(false)
+    const decisionQuantity = ref('1')
+    const strategyAccount = ref(null)
+    const strategyAccountBusy = ref(false)
+    const pendingDecision = ref(null)
+    const refreshStrategyAccount = async () => {
+      const response = await fetch('/api/strategy-account')
+      if (!response.ok) throw new Error('Strategy account could not be loaded.')
+      strategyAccount.value = await response.json()
+      if (decisionResult.value?.snapshot?.strategy_account && strategyAccount.value?.version !== decisionResult.value.snapshot.strategy_account.version) {
+        decisionResult.value.current_validity = { valid: false, reasons: ['strategy_account_changed'] }
+      }
+    }
+    const resetStrategyAccount = async () => {
+      if (!strategyAccount.value || !window.confirm('Reset only the Strategy paper account to $100,000 and no holdings? Saved decisions remain.')) return
+      strategyAccountBusy.value = true
+      try {
+        const response = await fetch('/api/strategy-account/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ request_id: crypto.randomUUID(), expected_version: strategyAccount.value.version }) })
+        const result = await response.json()
+        if (!response.ok) throw new Error(result.detail || 'Strategy reset failed.')
+        strategyAccount.value = result
+        if (decisionResult.value) decisionResult.value.current_validity = { valid: false, reasons: ['strategy_account_changed'] }
+      } catch (failure) { decisionError.value = failure.message }
+      finally { strategyAccountBusy.value = false }
+    }
     const chatInput = ref('')
     const chatConversationId = ref(crypto.randomUUID())
     const chatMessages = ref([{
@@ -340,7 +389,7 @@ createApp({
       chartAdapter?.updateCandle(candle)
     }
 
-    const captureChartContext = async (selected) => {
+    const captureChartContext = async (selected, purpose = 'decision') => {
       if (chartContextLoading.value) throw new Error('Chart settings are loading. Wait for the indicator panel, then retry.')
       if (!selected) throw new Error('Select a candle before asking about the chart.')
       if (!candleStatusByTime.value[selected.timestamp]?.interval_ended) {
@@ -366,12 +415,16 @@ createApp({
           timeframe: frozenInterval,
           cutoff: frozenCutoff,
           candles: frozenCandles,
+          quantity: Number(strategyConfig.value?.context === strategyContext() ? strategyConfig.value.quantity : decisionQuantity.value),
+          data_mode: mode.value,
+          purpose,
           ...(strategyConfig.value?.context === strategyContext()
             ? { fast_id: strategyConfig.value.fastId, slow_id: strategyConfig.value.slowId } : {}),
         }),
       })
       const snapshot = await snapshotResponse.json()
-      if (!snapshotResponse.ok) throw new Error(snapshot.detail || 'Decision snapshot could not be created.')
+      if (!snapshotResponse.ok) throw new Error(decisionErrorMessage(snapshot,'Decision snapshot could not be created.'))
+      strategyAccount.value = snapshot.strategy_account
       if (generation !== requestGeneration || frozenAdapter !== chartAdapter) {
         throw new Error('The chart changed before capture. Select a completed candle and try again.')
       }
@@ -397,23 +450,24 @@ createApp({
         decisionSnapshot.value = snapshot
         decisionImage.value = imageDataUrl
 
+        const requestPayload = {
+          request_id: crypto.randomUUID(), snapshot_id: snapshot.snapshot_id, symbol: frozenSymbol,
+          timeframe: frozenInterval, cutoff: frozenCutoff, image_data_url: imageDataUrl,
+        }
+        pendingDecision.value = requestPayload
         const decisionResponse = await fetch('/api/decisions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           signal: AbortSignal.timeout(75000),
-          body: JSON.stringify({
-            snapshot_id: snapshot.snapshot_id,
-            symbol: frozenSymbol,
-            timeframe: frozenInterval,
-            cutoff: frozenCutoff,
-            image_data_url: imageDataUrl,
-          }),
+          body: JSON.stringify(requestPayload),
         })
         const decision = await decisionResponse.json()
         if (!decisionResponse.ok) {
-          throw new Error(decision.detail || 'Chart analysis failed; recapture the chart.')
+          throw new Error(decisionErrorMessage(decision,'Chart analysis failed; recapture the chart.'))
         }
         decisionResult.value = decision
+        pendingDecision.value = null
+        refreshStrategyAccount().catch(() => {})
         voiceDecisionId.value = decision.decision_id
         loadSavedDecisions().catch((failure) => { voiceError.value = failure.message })
         return decision
@@ -426,6 +480,31 @@ createApp({
     }
 
     const askAboutChart = () => analyzeCandle(selectedCandle.value)
+
+    const recoverDecision = async () => {
+      if (!pendingDecision.value || decisionLoading.value) return
+      decisionLoading.value = true
+      try {
+        const requestPayload = pendingDecision.value
+        let response = await fetch(`/api/decision-requests/${encodeURIComponent(requestPayload.request_id)}`)
+        let result = await response.json()
+        if (response.status === 404) {
+          // The original request may never have reached FastAPI. Reuse its ID and exact evidence.
+          response = await fetch('/api/decisions', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(requestPayload), signal: AbortSignal.timeout(75000) })
+          result = await response.json()
+        } else if (result.state === 'complete') result = result.response
+        else throw new Error(`Request ${result.state || 'unavailable'}. No duplicate model request was sent. Interrupted work needs a new assessment.`)
+        if (!response.ok) throw new Error(decisionErrorMessage(result, 'Recovery failed.'))
+        decisionResult.value = result
+        decisionSnapshot.value = result.snapshot
+        decisionImage.value = requestPayload.image_data_url
+        pendingDecision.value = null
+        decisionError.value = ''
+        loadSavedDecisions().catch(() => {})
+      } catch (failure) { decisionError.value = failure.message }
+      finally { decisionLoading.value = false }
+    }
 
     const newChat = () => {
       chatGeneration += 1
@@ -450,7 +529,7 @@ createApp({
       chatMessages.value = [...chatMessages.value, { id: userId, role: 'user', text: message, tools: [] }]
       chatLoading.value = true
       try {
-        const capture = await captureChartContext(selectedCandle.value)
+        const capture = await captureChartContext(selectedCandle.value, 'chat_context')
         const response = await fetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1225,13 +1304,21 @@ createApp({
     onMounted(() => {
       loadDashboard('1m')
       loadWatchlist()
+      refreshStrategyAccount().catch((failure) => { decisionError.value = failure.message })
       loadSavedDecisions().catch((failure) => { voiceError.value = failure.message })
       ageTimer = window.setInterval(() => {
+        if (decisionResult.value?.snapshot?.expires_at && Date.now() >= Date.parse(decisionResult.value.snapshot.expires_at)) {
+          const validity = decisionResult.value.current_validity
+          decisionResult.value.current_validity = { valid: false, reasons: [...new Set([...(validity?.reasons ?? []), 'assessment_expired'])] }
+        }
         if (sourceAgeBase !== null && sourceAgeMeasuredAt !== null) {
           sourceAgeSeconds.value = sourceAgeBase + (Date.now() - sourceAgeMeasuredAt) / 1000
         }
       }, 1000)
-      quoteTimer = window.setInterval(refreshPaperQuote, 5000)
+      quoteTimer = window.setInterval(() => {
+        refreshPaperQuote()
+        refreshStrategyAccount().catch(() => {})
+      }, 5000)
     })
 
     onBeforeUnmount(() => {
@@ -1278,9 +1365,24 @@ createApp({
       const decisionAnswers = Object.fromEntries(
         (decisionResult.value?.answers ?? []).map((answer) => [answer.name, answer.choice]),
       )
+      const decisionReady = decisionReadiness({instances: indicators.value,
+        symbol: symbol.value, timeframe: timeframe.value,
+        config: strategyConfig.value?.context === strategyContext() ? strategyConfig.value : null,
+        cutoff: selected?.timestamp, completion: selected ? candleStatusByTime.value[selected.timestamp] : null,
+        loading: chartContextLoading.value})
       const selectedVoiceDecision = savedDecisions.value.find(
         (item) => item.decision_id === voiceDecisionId.value,
       )
+
+      const selectedIndicatorPanel = h('section', { class: 'indicator-values', 'aria-label': 'Indicator values' }, [
+                      h('h3', 'Indicator values'),
+                      selectedIndicatorValues.length
+                        ? h('dl', { class: 'indicator-value-grid' }, selectedIndicatorValues.map((instance) =>
+                            detailItem(instance.name, instance.selectedValue === null
+                              ? 'Warm-up gap' : `${instance.selectedValue} ${instance.units}`,
+                            `indicator-value-${instance.indicator_id}`)))
+                        : h('p', 'No indicators configured for this chart.'),
+                    ])
 
       const indicatorPanel = h('section', { class: 'indicator-panel', 'aria-labelledby': 'indicator-title' }, [
             h('div', { class: 'indicator-heading' }, [
@@ -1355,6 +1457,8 @@ createApp({
                 ]),
               ])
             })),
+            h('p', { class: 'selected-candle-context' }, selected ? `Selected candle: ${selected.timestamp}` : 'Choose a candle to inspect indicator values.'),
+            selectedIndicatorPanel,
           ])
 
       const preview = strategyPreview.value
@@ -1478,13 +1582,35 @@ createApp({
           h('button', {
             class: 'replay-button',
             type: 'button',
-            disabled: decisionLoading.value || chartContextLoading.value || !selected,
+            disabled: decisionLoading.value || chatLoading.value || !decisionReady.ready,
             onClick: askAboutChart,
             'data-testid': 'ask-about-chart',
           }, decisionLoading.value ? 'Analyzing…' : 'Ask about chart'),
         ]),
+        h('div', { 'data-testid': 'decision-readiness', role: 'status' }, [
+          h('p', decisionReady.ready ? decisionReady.message : `Analysis not run. ${decisionReady.message}`),
+          !decisionReady.ready ? h('button', { type: 'button', class: 'secondary-button',
+            onClick: () => { openWorkspace('indicators','setup');
+              nextTick(() => document.querySelector('[aria-label="Indicator type"]')?.focus({preventScroll:true})) } }, 'Open indicator setup') : null,
+        ]),
         h('p', 'Analyze up to 200 completed candles through the selected cutoff. The frozen preview shows exactly what the agents see. Analysis does not place an order.'),
-        h('p', 'Advisory only. Assessments use a hypothetical flat $100,000 reference; your private page account is not sent or saved. Buy and Sell require your manual action.'),
+        h('p', 'Advisory only. The first assessment creates a separate backend-owned Strategy paper account at $100,000. Its cash and holdings are sent to the model and saved with the evidence. Your private manual page account is excluded. No assessment places a trade.'),
+        h('div', { class: 'strategy-account-summary', 'data-testid': 'strategy-account' }, [
+          h('p', strategyAccount.value
+            ? `${strategyAccount.value.name} · v${strategyAccount.value.version} · cash ${formatMoney(strategyAccount.value.cash)} · ${strategyAccount.value.shares} shares · no pending orders`
+            : 'Strategy account will be created when you request an assessment.'),
+          strategyAccount.value ? h('small', `Limits: ${strategyAccount.value.max_order_shares} shares per entry, ${strategyAccount.value.max_position_shares} shares per position. Automatic execution disabled.`) : null,
+          h('label', ['Decision entry shares ', h('input', { type: 'number', min: '1', max: '1000000', step: '1',
+            'aria-label': 'Decision share quantity', value: decisionQuantity.value,
+            disabled: decisionLoading.value || chatLoading.value || Boolean(strategyConfig.value?.context === strategyContext()),
+            onInput: (event) => { decisionQuantity.value = event.target.value } })]),
+          h('small', strategyConfig.value?.context === strategyContext() ? 'Uses the applied SMA strategy quantity.' : 'Entry quantity is checked against full buying power and share limits.'),
+          strategyAccount.value ? h('button', { type: 'button', class: 'secondary-button',
+            disabled: strategyAccountBusy.value || decisionLoading.value || chatLoading.value,
+            onClick: resetStrategyAccount, 'data-testid': 'reset-strategy-account' }, 'Reset strategy account') : null,
+        ]),
+        pendingDecision.value ? h('button', { type: 'button', disabled: decisionLoading.value,
+          onClick: recoverDecision, 'data-testid': 'recover-decision' }, 'Recover last request') : null,
         decisionError.value
           ? h('p', { class: 'error', role: 'alert', 'data-testid': 'decision-error' }, decisionError.value)
           : null,
@@ -1516,38 +1642,57 @@ createApp({
         decisionResult.value
           ? h('div', { class: 'decision-response', 'data-testid': 'decision-response' }, [
               h('h3', `Decision ${decisionResult.value.decision_id}`),
+              h('p', { 'data-testid': 'assessment-status' }, `Assessment: ${decisionResult.value.assessment_status ?? 'legacy'} · current context: ${decisionResult.value.current_validity?.valid ? 'valid' : (decisionResult.value.current_validity?.reasons ?? ['unknown']).join(', ')}`),
+              h('p', { 'data-testid': 'decision-explanation' }, decisionResult.value.explanation?.summary ?? ''),
+              h('ul', (decisionResult.value.explanation?.evidence ?? []).map((item) => h('li', item))),
+              h('p', { 'data-testid': 'decision-execution' }, `Execution: ${decisionResult.value.execution?.status ?? 'not_submitted'} · ${(decisionResult.value.execution?.blocking_reasons ?? []).join(', ')}`),
+              h('p', `Expires: ${decisionResult.value.snapshot.expires_at ?? 'legacy'} · source: ${decisionResult.value.snapshot.market_context?.source ?? 'Unknown'} · source time: ${decisionResult.value.snapshot.market_context?.latest_source_time ?? 'Unknown'} · account captured at: ${decisionResult.value.snapshot.strategy_account?.observed_at ?? 'Unknown'}`),
+              h('p', 'Model confidence describes its choice, not the chance of a profitable trade. Stored last prices are not executable bid/ask quotes.'),
+              h('details', [h('summary', 'Request evidence and checks'), h('pre', { style: 'white-space:pre-wrap;overflow-wrap:anywhere' },
+                JSON.stringify({ request_id: decisionResult.value.request_id, account: decisionResult.value.snapshot.strategy_account,
+                  market: decisionResult.value.snapshot.market_context, audit: decisionResult.value.audit, checks: decisionResult.value.final_check }, null, 2))]),
               h('p', `Provider: ${decisionResult.value.provider} · model: ${decisionResult.value.model}`),
               h('h4', 'Analyst proposal'),
-              h('div', { class: 'decision-grid' }, decisionResult.value.questions.map((question) =>
+              !decisionResult.value.answers.some(answer => answer.choice != null)
+                ? h('p', { 'data-testid': 'analyst-unavailable' }, decisionResult.value.analyst_status === 'not_run'
+                  ? 'Analysis not run. Check the setup requirements or provider configuration.'
+                  : `Model response unavailable. ${decisionResult.value.analyst_error ?? 'The provider returned no usable answers.'}`)
+                : h('div', { class: 'decision-grid' }, decisionResult.value.questions.map((question) =>
                 h('article', { class: 'decision-card' }, [
                   h('strong', question.name),
                   h('p', question.instructions),
                   h('small', `Choices: ${question.choices.map((choice) => choice.value).join(', ')}`),
                   h('span', { 'data-testid': `decision-answer-${question.name}` },
-                    `Answer: ${decisionAnswers[question.name] ?? 'Missing'}`),
+                    `Answer: ${decisionAnswers[question.name] ?? 'Not supplied'}`),
+                  h('small', (() => {
+                    const answer = decisionResult.value.answers.find((item) => item.name === question.name)
+                    return typeof answer?.confidence === 'number' ? `Model confidence: ${(answer.confidence*100).toFixed(0)}%` : 'Model confidence not supplied.'
+                  })()),
                 ]),
               )),
               h('p', { class: 'decision-comparison', 'data-testid': 'decision-comparison' },
-                `Visual crossover: ${decisionAnswers.crossover ?? 'Missing'} · Python crossover: ${decisionSnapshot.value.python_crossover.signal}`),
+                `Visual crossover: ${decisionAnswers.crossover ?? 'Not assessed'} · Python crossover: ${decisionSnapshot.value.python_crossover.signal}`),
               h('h4', 'Independent reviewer'),
               h('p', `Reviewer model: ${decisionResult.value.reviewer_model ?? 'No valid response'}`),
               h('p', { 'data-testid': 'reviewer-verdict' },
-                `Verdict: ${decisionResult.value.reviewer_answers?.find((answer) => answer.name === 'verdict')?.choice ?? 'Missing'}`),
+                `Verdict: ${decisionResult.value.reviewer_answers?.find((answer) => answer.name === 'verdict')?.choice ?? (decisionResult.value.reviewer_error ? 'Unavailable' : 'Not run')}`),
               h('p', `Review choices: ${decisionResult.value.review_questions?.[0]?.choices.map((choice) => choice.value).join(', ') ?? 'Unavailable'}`),
               h('h4', 'Python final check'),
               h('p', { 'data-testid': 'decision-facts' },
                 `Cash: $${decisionResult.value.final_check?.facts?.cash ?? 'unknown'} · One-share price: $${decisionResult.value.final_check?.facts?.price ?? 'unknown'} · Shares: ${decisionResult.value.final_check?.facts?.shares ?? 'unknown'} · Crossover: ${decisionResult.value.final_check?.facts?.python_crossover?.signal ?? 'unknown'}`),
               h('p', `Python account and strategy rules: ${decisionResult.value.final_check?.rules_passed ? 'passed' : 'failed'}`),
               h('p', {
-                class: decisionResult.value.eligible_for_automation ? 'decision-eligible' : 'decision-ineligible',
+                class: decisionResult.value.assessment_passed ? 'decision-eligible' : 'decision-ineligible',
                 'data-testid': 'decision-eligibility',
-              }, decisionResult.value.eligible_for_automation
+              }, decisionResult.value.assessment_passed
                 ? 'Analysis passed review. This assessment never places a trade.'
                 : `Assessment did not pass review: ${decisionResult.value.eligibility_reasons.join(' ')}`),
               h('p', `Paper orders unchanged during analysis: ${decisionResult.value.paper_orders_unchanged ? 'yes' : 'no'}`),
             ])
           : null,
-        h('section', { class: 'voice-panel', 'aria-labelledby': 'voice-title' }, [
+      ])
+
+      const voicePanel = h('section', { class: 'voice-panel', 'aria-labelledby': 'voice-title' }, [
           h('h3', { id: 'voice-title' }, 'Talk about a saved decision'),
           h('label', [
             'Selected decision ',
@@ -1582,8 +1727,7 @@ createApp({
           voiceInputTranscript.value ? h('p', { 'data-testid': 'voice-question' }, `You said: ${voiceInputTranscript.value}`) : null,
           voiceOutputTranscript.value ? h('p', { 'data-testid': 'voice-answer' }, `Voice answer: ${voiceOutputTranscript.value}`) : null,
           h('audio', { ref: voiceAudio, controls: true, autoplay: true, 'aria-label': 'Voice answer' }),
-        ]),
-      ])
+        ])
 
       const chatPanel = h('section', {
         class: 'chat-panel',
@@ -1652,6 +1796,7 @@ createApp({
             'data-testid': 'chat-send',
           }, chatLoading.value ? 'Capturing and asking…' : 'Send'),
         ]),
+        voicePanel,
       ])
 
       const watchlistPanel = h('section', { class: 'watchlist-panel', 'aria-label': 'Watchlist symbols' }, [
@@ -1678,7 +1823,77 @@ createApp({
           : h('p', { class: 'sidebar-note' }, watchlistError.value || 'No recorded symbols yet.'),
       ])
 
-      return h('main', { class: 'market-shell' }, [
+      const workspaceTabs = (menu, tabs, selectedTab) => h('div', { class: 'workspace-tabs', role: 'tablist', 'aria-label': menu === 'indicators' ? 'Indicator tools' : 'Market details tools',
+        onKeydown: event => {
+          if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return
+          event.preventDefault()
+          const index = tabs.findIndex(([id]) => id === selectedTab)
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length-1 : (index+(event.key === 'ArrowRight' ? 1 : -1)+tabs.length)%tabs.length
+          openWorkspace(menu,tabs[next][0])
+          nextTick(() => document.getElementById(`workspace-tab-${menu}-${tabs[next][0]}`)?.focus())
+        } }, tabs.map(([id,label]) => h('button', { type:'button', role:'tab', id:`workspace-tab-${menu}-${id}`,
+          'data-testid':`workspace-tab-${menu}-${id}`, 'aria-selected':selectedTab === id, 'aria-controls':`workspace-view-${menu}-${id}`,
+          tabindex:selectedTab === id ? 0 : -1, onClick:() => openWorkspace(menu,id) },label)))
+      const workspaceView = (menu,tab,selectedTab,content,testId = null,extraClass = '') => h('section', {
+        id:`workspace-view-${menu}-${tab}`, role:'tabpanel', 'aria-labelledby':`workspace-tab-${menu}-${tab}`,
+        hidden:selectedTab !== tab, class:`workspace-view ${extraClass}`, 'data-workspace-menu':menu, 'data-workspace-tab':tab,
+        ...(testId ? {'data-testid':testId} : {}),
+      }, [content])
+
+      const inspectorPanel = h('section', { class: 'inspector', 'aria-labelledby': 'inspector-title' }, [
+              h('div', { class: 'inspector-heading' }, [
+                h('div', [h('p', { class: 'eyebrow' }, 'CROSSHAIR DETAILS'), h('h2', { id: 'inspector-title' }, 'Inspect a candle')]),
+                h('label', { class: 'minute-picker' }, [
+                  h('span', 'UTC candle'),
+                  h('select', {
+                    'aria-label': 'Inspect candle by UTC timestamp',
+                    value: selected?.timestamp ?? '',
+                    onChange: (event) => selectCandle(event.target.value),
+                  }, candles.value.map((candle) => h('option', { value: candle.timestamp }, candle.timestamp))),
+                ]),
+              ]),
+              selected
+                ? h('div', [
+                    h('dl', { class: 'detail-grid', 'data-testid': 'candle-details' }, [
+                      detailItem('Date', displayTime.date, 'detail-date'),
+                      detailItem('Time', displayTime.time, 'detail-time'),
+                      detailItem('Open', selected.open, 'detail-open'),
+                      detailItem('High', selected.high, 'detail-high'),
+                      detailItem('Low', selected.low, 'detail-low'),
+                      detailItem('Close', selected.close, 'detail-close'),
+                      detailItem('Volume', selected.volume === null ? 'Unknown' : `${selected.volume} shares`, 'detail-volume'),
+                    ]),
+                  ])
+                : h('p', mode.value === 'replay' ? 'Start Replay to inspect its recorded candles.' : 'Move the crosshair over a candle or choose a timestamp.'),
+            ])
+
+      const feedPanel = h('div', [
+h('section', { class: 'feed-panel', 'aria-label': 'Feed status' }, [
+              feedItem('Mode', mode.value === 'replay' ? 'Replay · read only' : 'Live', 'feed-mode'),
+              feedItem('Symbol', symbol.value, 'feed-symbol'),
+              feedItem('Interval', timeframe.value, 'feed-interval'),
+              mode.value==='live' && historyPolicy.value ? feedItem('History range',historyPolicy.value.label,'history-range') : null,
+              feedItem('Market session', marketState.value?.label ?? 'Fixture / replay', 'market-status'),
+              feedItem('Chart data', mode.value === 'replay' ? 'Recorded replay' : historyKind.value === 'recorded' ? 'Recorded market data' : 'TEST DATA'),
+              feedItem('Source', source.value, 'feed-source'),
+              feedItem(mode.value === 'replay' ? 'Replay observation' : 'Source age', mode.value === 'replay' ? replayTime : formatAge(sourceAgeSeconds.value), 'feed-age'),
+              feedItem('Upstream feed', feedStatus.value, 'feed-status'),
+              feedItem('FastAPI socket', backendSocketStatus.value, 'socket-status'),
+              feedItem('Candle', candleState, 'candle-state'),
+              mode.value === 'replay' ? feedItem('Replay progress', replayProgress.value, 'replay-progress') : null,
+              mode.value === 'replay' ? feedItem('Stored observations', replayStoredCount.value ?? 'Unknown', 'replay-count') : null,
+            ].filter(Boolean)),
+            mode.value === 'replay' && replayReceiptTime.value
+              ? h('p', { class: 'receipt-time', 'data-testid': 'replay-receipt-time' }, `Original backend receipt time: ${replayReceiptTime.value}`)
+              : null,
+h('footer', { class: 'attribution' }, [
+              h('p', 'TradingView Lightweight Charts™ Copyright (с) 2025 TradingView, Inc.'),
+              h('a', { href: 'https://www.tradingview.com/', target: '_blank', rel: 'noreferrer' }, 'Visit TradingView'),
+              h('a', { href: 'https://tradingview.github.io/lightweight-charts/docs', target: '_blank', rel: 'noreferrer' }, 'Lightweight Charts documentation'),
+            ])
+      ])
+
+      return h('main', { class: 'market-shell', onKeydown: event => { if (event.key === 'Escape' && activeWorkspace.value) { event.preventDefault(); closeWorkspace() } } }, [
         h('header', { class: 'market-header' }, [
           h('div', { class: 'brand-lockup' }, [
             h('img', { class: 'brand-mark', src: brandLogo, alt: '', width: 38, height: 38 }),
@@ -1703,14 +1918,6 @@ createApp({
                   disabled:!historyEarliest.value,'data-testid':timeframe.value==='1d' ? 'earliest-daily' : 'earliest-history',
                   title:historyEarliest.value ? `Earliest saved record in this chart range: ${historyEarliest.value}` : 'History is loading or unavailable'},
                   historyEarliest.value ? `Earliest · ${historyEarliest.value.slice(0,10)}` : historyKind.value==='test' ? 'Earliest · fixture range' : historyFetch.value?.status==='unavailable' ? 'Earliest · unavailable' : 'Earliest · loading') : null,
-            h('button', { class: 'toolbar-button', type: 'button', onClick: () => {
-              const dock = document.querySelector('.indicator-dock')
-              if (dock) { dock.open = true; dock.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }
-            } }, `Indicators · ${indicators.value.length}`),
-            h('button', { class: 'toolbar-button', type: 'button', onClick: () => {
-              const panel = document.querySelector('.backtest-workspace')
-              if (panel) { panel.open = true; panel.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
-            } }, 'Backtesting'),
             h('label', { class: 'timeframe-picker mode-picker' }, [
               h('span', 'Workspace'),
               h('select', {
@@ -1722,109 +1929,16 @@ createApp({
           ]),
           h('p', { class: 'status-chip', 'aria-live': 'polite' }, status.value),
         ]),
-        h('div', { class: 'workspace-grid' }, [
-          h('aside', { class: 'workspace-sidebar', 'aria-label': 'Market tools' }, [
-            h('div', { class: 'sidebar-topline' }, [
-              h('span', 'WORKSPACE'),
-              h('strong', mode.value === 'replay' ? 'Replay' : 'Live market'),
-            ]),
-            h('details', { class: 'sidebar-section' }, [
-              h('summary', [h('span', 'Watchlist'), h('small', `${1 + replaySelections.value.length}`)]),
-              watchlistPanel,
-            ]),
-            h('details', { key: 'indicator-dock', class: 'sidebar-section indicator-dock', 'data-testid': 'indicator-dock' }, [
-              h('summary', [h('span', 'Indicators'), h('small', `${indicators.value.length} configured`)]),
-              indicatorPanel,
-            ]),
-            h('details', { class: 'sidebar-section' }, [
-              h('summary', [h('span', 'SMA Strategy'), h('small', 'Preview')]),
-              strategyPanel,
-            ]),
-            h('details', { class: 'sidebar-section' }, [
-              h('summary', [h('span', 'Assistant Chat'), h('small', 'SDK agent')]),
-              chatPanel,
-            ]),
-            h('details', { class: 'sidebar-section' }, [
-              h('summary', [h('span', 'Decision Analysis'), h('small', 'Advisory')]),
-              decisionPanel,
-            ]),
-            h('details', { class: 'sidebar-section' }, [
-              h('summary', [h('span', 'Paper Trading'), h('small', 'Simulation')]),
-              paperPanel,
-            ]),
-            h(BacktestPanel, { key: 'backtest-workspace', class: 'sidebar-section', chartContext: {
-              symbol: symbol.value, timeframe: timeframe.value,
-              start: candles.value[0]?.timestamp,
-              end: candles.value.length ? new Date(Math.min(Date.now(),
-                Date.parse(candles.value.at(-1).timestamp) + ({ '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '1d': 86400 }[timeframe.value] * 1000))).toISOString() : null,
-              fast: preview.fastWindow, slow: preview.slowWindow, quantity: preview.quantity,
-            } }),
-            h('details', { key: 'candle-inspector', class: 'sidebar-section', 'data-testid': 'candle-inspector-dock' }, [
-              h('summary', [h('span', 'Inspect a candle'), h('small', 'UTC details')]),
-            h('section', { class: 'inspector', 'aria-labelledby': 'inspector-title' }, [
-              h('div', { class: 'inspector-heading' }, [
-                h('div', [h('p', { class: 'eyebrow' }, 'CROSSHAIR DETAILS'), h('h2', { id: 'inspector-title' }, 'Inspect a candle')]),
-                h('label', { class: 'minute-picker' }, [
-                  h('span', 'UTC candle'),
-                  h('select', {
-                    'aria-label': 'Inspect candle by UTC timestamp',
-                    value: selected?.timestamp ?? '',
-                    onChange: (event) => selectCandle(event.target.value),
-                  }, candles.value.map((candle) => h('option', { value: candle.timestamp }, candle.timestamp))),
-                ]),
-              ]),
-              selected
-                ? h('div', [
-                    h('dl', { class: 'detail-grid', 'data-testid': 'candle-details' }, [
-                      detailItem('Date', displayTime.date, 'detail-date'),
-                      detailItem('Time', displayTime.time, 'detail-time'),
-                      detailItem('Open', selected.open, 'detail-open'),
-                      detailItem('High', selected.high, 'detail-high'),
-                      detailItem('Low', selected.low, 'detail-low'),
-                      detailItem('Close', selected.close, 'detail-close'),
-                      detailItem('Volume', selected.volume === null ? 'Unknown' : `${selected.volume} shares`, 'detail-volume'),
-                    ]),
-                    h('section', { class: 'indicator-values', 'aria-label': 'Indicator values' }, [
-                      h('h3', 'Indicator values'),
-                      selectedIndicatorValues.length
-                        ? h('dl', { class: 'indicator-value-grid' }, selectedIndicatorValues.map((instance) =>
-                            detailItem(instance.name, instance.selectedValue === null
-                              ? 'Warm-up gap' : `${instance.selectedValue} ${instance.units}`,
-                            `indicator-value-${instance.indicator_id}`)))
-                        : h('p', 'No indicators configured for this chart.'),
-                    ]),
-                  ])
-                : h('p', mode.value === 'replay' ? 'Start Replay to inspect its recorded candles.' : 'Move the crosshair over a candle or choose a timestamp.'),
-            ]),
-            ]),
-            h('details', { key: 'feed-status', class: 'sidebar-section' }, [
-              h('summary', [h('span', 'Feed status'), h('small', `${feedStatus.value} · ${backendSocketStatus.value}`)]),
-            h('section', { class: 'feed-panel', 'aria-label': 'Feed status' }, [
-              feedItem('Mode', mode.value === 'replay' ? 'Replay · read only' : 'Live', 'feed-mode'),
-              feedItem('Symbol', symbol.value, 'feed-symbol'),
-              feedItem('Interval', timeframe.value, 'feed-interval'),
-              mode.value==='live' && historyPolicy.value ? feedItem('History range',historyPolicy.value.label,'history-range') : null,
-              feedItem('Market session', marketState.value?.label ?? 'Fixture / replay', 'market-status'),
-              feedItem('Chart data', mode.value === 'replay' ? 'Recorded replay' : historyKind.value === 'recorded' ? 'Recorded market data' : 'TEST DATA'),
-              feedItem('Source', source.value, 'feed-source'),
-              feedItem(mode.value === 'replay' ? 'Replay observation' : 'Source age', mode.value === 'replay' ? replayTime : formatAge(sourceAgeSeconds.value), 'feed-age'),
-              feedItem('Upstream feed', feedStatus.value, 'feed-status'),
-              feedItem('FastAPI socket', backendSocketStatus.value, 'socket-status'),
-              feedItem('Candle', candleState, 'candle-state'),
-              mode.value === 'replay' ? feedItem('Replay progress', replayProgress.value, 'replay-progress') : null,
-              mode.value === 'replay' ? feedItem('Stored observations', replayStoredCount.value ?? 'Unknown', 'replay-count') : null,
-            ].filter(Boolean)),
-            mode.value === 'replay' && replayReceiptTime.value
-              ? h('p', { class: 'receipt-time', 'data-testid': 'replay-receipt-time' }, `Original backend receipt time: ${replayReceiptTime.value}`)
-              : null,
-            ]),
-            h('footer', { class: 'attribution' }, [
-              h('p', 'TradingView Lightweight Charts™ Copyright (с) 2025 TradingView, Inc.'),
-              h('a', { href: 'https://www.tradingview.com/', target: '_blank', rel: 'noreferrer' }, 'Visit TradingView'),
-              h('a', { href: 'https://tradingview.github.io/lightweight-charts/docs', target: '_blank', rel: 'noreferrer' }, 'Lightweight Charts documentation'),
-            ]),
-          ]),
-          h('div', { class: 'workspace-main' }, [
+        h('nav', { class:'workspace-toolbar', 'aria-label':'Workspace menus', 'data-testid':'workspace-toolbar' },
+          WORKSPACE_MENUS.map(menu => h('button', { type:'button', id:`workspace-trigger-${menu.id}`,
+            class:`workspace-menu-button${activeWorkspace.value === menu.id ? ' is-active' : ''}`,
+            'data-testid':`workspace-menu-${menu.id}`, 'aria-controls':'workspace-panel',
+            'aria-expanded':activeWorkspace.value === menu.id, title:menu.label,
+            onClick:() => openWorkspace(activeWorkspace.value === menu.id ? null : menu.id),
+          }, [workspaceIcon(menu.icon),h('span',menu.label),
+            menu.id === 'chat' && microphoneActive.value ? h('span',{class:'workspace-recording',role:'status','aria-label':'Microphone active'},'●') : null]))),
+        h('div', { class: `workspace-grid${activeWorkspace.value ? ' has-workspace-panel' : ''}` }, [
+          h('div', { key: 'workspace-main', class: 'workspace-main' }, [
             h('div', { class: 'instrument-strip' }, [
               h('div', [
                 h('p', { class: 'eyebrow' }, mode.value === 'replay'
@@ -1858,11 +1972,52 @@ createApp({
             error.value ? h('p', { class: 'error', role: 'alert' }, error.value) : null,
             h('section', { key: 'chart-panel', class: 'chart-panel', 'aria-label': mode.value === 'replay' ? 'Replay chart' : 'Market chart' }, [
               mode.value === 'replay' ? h('div', { key: 'replay-banner', class: 'chart-mode-banner' }, 'Replay · recorded observations') : null,
+              h('div', { class: 'chart-view-controls', 'aria-label': 'Chart view controls' }, [
+                h('button', { type: 'button', 'data-testid': 'fit-chart', disabled: !candles.value.length || decisionLoading.value || chatLoading.value, onClick: () => chartAdapter?.fitContent(),
+                  title: 'Show all loaded candles and fit their prices' }, 'Fit chart'),
+                h('button', { type: 'button', 'data-testid': 'auto-price', disabled: !candles.value.length || decisionLoading.value || chatLoading.value, onClick: () => chartAdapter?.resetPriceScale(),
+                  title: 'Restore automatic price fitting without changing the time view' }, 'Auto price'),
+                h('span', 'Scroll to zoom · Shift+scroll to pan · Drag price axis to scale'),
+              ]),
               h('div', { key: 'market-chart-canvas', ref: chartContainer, class: 'chart-container', 'data-testid': 'market-chart',
-                title: 'Scroll to zoom. Hold Shift and scroll to move left or right.' }),
+                title: 'Scroll or pinch to zoom. Shift+scroll pans. Prices fit visible candles automatically; drag the price axis for manual scaling. Fit chart restores an overview.' }),
             ]),
 
           ]),
+          h('aside', { ref: workspacePanel, id: 'workspace-panel', class: 'workspace-sidebar workspace-panel',
+            hidden: !activeWorkspace.value, 'data-testid': 'workspace-panel',
+            'aria-labelledby': 'workspace-panel-title' }, [
+            h('div', { class: 'workspace-panel-header' }, [
+              h('div', [h('h2', { id: 'workspace-panel-title' }, WORKSPACE_MENUS.find(menu => menu.id === activeWorkspace.value)?.label ?? 'Workspace'),
+                h('p', `${symbol.value} · ${timeframe.value} · ${mode.value === 'replay' ? 'Replay' : 'Live / history'}`)]),
+              h('button', { type: 'button', class: 'workspace-close', 'aria-label': 'Close workspace panel',
+                'data-testid': 'workspace-close', onClick: closeWorkspace }, '×'),
+            ]),
+            h('section', { hidden: activeWorkspace.value !== 'watchlist', 'data-workspace-menu': 'watchlist' }, [watchlistPanel]),
+            h('section', { hidden: activeWorkspace.value !== 'indicators', 'data-workspace-menu': 'indicators' }, [
+              workspaceTabs('indicators', INDICATOR_TABS, indicatorTab.value),
+              workspaceView('indicators','setup',indicatorTab.value,indicatorPanel,'indicator-dock','indicator-dock'),
+              workspaceView('indicators','strategy',indicatorTab.value,strategyPanel),
+              workspaceView('indicators','decisions',indicatorTab.value,decisionPanel),
+              workspaceView('indicators','backtesting',indicatorTab.value,
+                h(BacktestPanel, { key: 'backtest-workspace', embedded: true,
+                  active: activeWorkspace.value === 'indicators' && indicatorTab.value === 'backtesting', chartContext: {
+                  symbol: symbol.value, timeframe: timeframe.value,
+                  start: candles.value[0]?.timestamp,
+                  end: candles.value.length ? new Date(Math.min(Date.now(),
+                    Date.parse(candles.value.at(-1).timestamp) + ({ '1m':60,'5m':300,'15m':900,'1h':3600,'1d':86400 }[timeframe.value]*1000))).toISOString() : null,
+                  fast: preview.fastWindow, slow: preview.slowWindow, quantity: preview.quantity,
+                } })),
+            ]),
+            h('section', { hidden: activeWorkspace.value !== 'paper', 'data-workspace-menu': 'paper' }, [paperPanel]),
+            h('section', { hidden: activeWorkspace.value !== 'details', 'data-workspace-menu': 'details' }, [
+              workspaceTabs('details', DETAIL_TABS, detailTab.value),
+              workspaceView('details','candle',detailTab.value,inspectorPanel,'candle-inspector-dock'),
+              workspaceView('details','feed',detailTab.value,feedPanel),
+            ]),
+            h('section', { hidden: activeWorkspace.value !== 'chat', 'data-workspace-menu': 'chat' }, [chatPanel]),
+          ]),
+
         ]),
       ])
     }

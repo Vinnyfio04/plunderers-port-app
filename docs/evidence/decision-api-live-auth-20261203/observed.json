@@ -1,0 +1,31 @@
+{
+  "provenance": "Actual OpenAI analyst/reviewer responses to labeled synthetic market candles; real Chrome/Vue/FastAPI with isolated SQLite. Not actual Yahoo live-stream evidence.",
+  "recorded_from": "Successful focused live-model browser harness output and its direct SQLite/PNG assertions before temporary-fixture cleanup.",
+  "command": "node --env-file=.env scripts/smoke-test.mjs --decisions-only --live-model",
+  "exit_code": 0,
+  "decision_id": "dec_74a2eba879784e4fb05cd1d804844b70",
+  "analyst_model": "gpt-6-luna",
+  "reviewer_model": "gpt-6-luna",
+  "analyst_answers": [
+    {"name": "action", "choice": "wait", "confidence": 0.77, "probability": 0.82},
+    {"name": "crossover", "choice": "downward", "confidence": 1, "probability": 1},
+    {"name": "evidence", "choice": "sufficient", "confidence": 0.82, "probability": 0.88}
+  ],
+  "reviewer": {"choice": "accept", "confidence": 0.47, "choice_probability": 0.58},
+  "python_crossover": "downward",
+  "verified": {
+    "one_application_assessment_without_retry": true,
+    "analyst_and_reviewer_transport_succeeded": true,
+    "displayed_answers_match_sqlite": true,
+    "decoded_chart_png_hash_matches_saved_png": true,
+    "frozen_candles": 200,
+    "archived_orders": 0,
+    "archived_fills": 0,
+    "account_unchanged": true
+  },
+  "limits": [
+    "Model confidence and option probability are not probability of a profitable trade.",
+    "Passing temporary services, database and browser profile were cleaned by the harness.",
+    "Replay, automation, scale and voice regressions were outside this focused real-provider run."
+  ]
+}

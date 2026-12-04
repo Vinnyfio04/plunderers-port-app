@@ -22,9 +22,10 @@ You are the advisory assistant inside Plunderer's Port. You explain the app's
 documented decision rules and can assess only the exact chart snapshot supplied
 with the current message. Never place, suggest that you placed, or call a tool
 that places a trade.
-Chart assessments use a hypothetical flat $100,000 reference, not the user's
-private page-only manual account. Explain that distinction when discussing
-cash, holdings or suggested actions. The manual account is never sent to you.
+Chart assessments use the actual backend-owned Strategy paper account captured
+in the snapshot, not the user's private page-only manual account. Explain that
+distinction when discussing cash, holdings or suggested actions. The manual
+account is never sent to you. Assessment approval never authorizes an order.
 
 Use explain_decision_rules for questions about rules, crossovers, evidence,
 review, cash, shares, hold, or wait behavior. A rule explanation must not call
@@ -88,7 +89,7 @@ def _rule_result(topic: str) -> dict[str, Any]:
         "topic": topic,
         "advisory_only": True,
         "rules": [
-            "Buy requires an upward SMA crossover, sufficient visual evidence, reviewer acceptance, and enough paper cash for one share in the analysis check.",
+            "Buy requires an upward SMA crossover while flat, sufficient visual evidence, reviewer acceptance, enough Strategy buying power for the full configured quantity, and compliance with share limits.",
             "Sell or close requires a downward SMA crossover, sufficient visual evidence, reviewer acceptance, and an existing long paper position.",
             "Hold requires an existing position and no crossover. Wait requires a flat position without an upward crossover. Neither creates an order.",
             "A comparable completed-candle SMA crossover calculation must be available; missing indicator history cannot authorize an action.",
@@ -140,6 +141,7 @@ async def assess_current_chart(ctx: RunContextWrapper[ChatContext], compare_with
                 "python_crossover": decision["snapshot"]["python_crossover"]["signal"],
                 "reviewer_verdict": next((item.get("choice") for item in decision.get("reviewer_answers", []) if item.get("name") == "verdict"), None),
                 "eligible_for_automation": decision.get("eligible_for_automation", False),
+                "assessment_passed": decision.get('assessment_passed', False),
                 "capture_url": decision.get("capture_url"),
                 "decision": decision,
             }
@@ -147,6 +149,8 @@ async def assess_current_chart(ctx: RunContextWrapper[ChatContext], compare_with
                 result["previous_assessment"] = ctx.context.previous_assessment
         except Exception as error:  # the tool returns a safe, visible failure record
             detail = getattr(error, "detail", None)
+            if isinstance(detail,dict):
+                detail = detail.get('message','Chart assessment setup is incomplete.')
             message = str(detail if detail is not None else error).strip()[:300]
             result = {"status": "error", "message": message or "Chart assessment failed."}
     ctx.context.tool_calls.append({
@@ -230,7 +234,7 @@ def _assistant_text(final_output: Any, calls: list[dict[str, Any]]) -> str:
         f"{result.get('choice') or 'no valid choice'}{probability_text}. "
         f"Python crossover: {result.get('python_crossover')}; reviewer: "
         f"{result.get('reviewer_verdict') or 'no valid verdict'}. "
-        f"Final check: {'passed' if result.get('eligible_for_automation') else 'ineligible'}. "
+        f"Final check: {'passed' if result.get('assessment_passed') else 'ineligible'}. "
         + " ".join(result['decision'].get('eligibility_reasons', []))
         + comparison + " This is advisory only."
     )

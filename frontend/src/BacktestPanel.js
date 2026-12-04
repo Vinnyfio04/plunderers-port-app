@@ -1,4 +1,4 @@
-import { computed, h, ref } from 'vue'
+import { computed, h, ref, watch } from 'vue'
 
 const money = (value) => value == null ? 'Unavailable' : `${value < 0 ? '-' : ''}$${Math.abs(value).toFixed(2)}`
 const utc = (value) => value ? value.replace('T', ' ').replace(/(?:\.000)?Z$/, ' UTC') : '—'
@@ -28,7 +28,7 @@ function equityPlot(run) {
 
 export default {
   name: 'BacktestPanel',
-  props: { chartContext: { type: Object, required: true } },
+  props: { chartContext: { type: Object, required: true }, embedded: Boolean, active: Boolean },
   setup(props) {
     const opened = ref(false)
     const draft = ref({ symbol: 'AAPL', timeframe: '1m', data_mode: 'historical_bars', start: '', end: '',
@@ -49,6 +49,9 @@ export default {
     let resultGeneration = 0
     // Keep the same ID after an uncertain network outcome, so Retry cannot save a duplicate.
     let pendingRequest = null
+    watch(() => props.active, (active) => {
+      if (active && !opened.value) { opened.value = true; list(0) }
+    }, { immediate: true })
 
     async function request(url, options = {}) {
       const response = await fetch(url, { ...options, signal: AbortSignal.timeout(120000) })
@@ -157,10 +160,10 @@ export default {
         ]) : h('p', `No ${title.toLowerCase()} in this run.`),
       ])
     }
-    return () => h('details', { class: 'backtest-workspace', 'data-testid': 'backtest-workspace', onToggle: (event) => {
+    return () => h(props.embedded ? 'section' : 'details', { class: 'backtest-workspace', 'data-testid': 'backtest-workspace', onToggle: (event) => {
       if (event.target.open && !opened.value) { opened.value = true; list(0) }
     } }, [
-      h('summary', [h('span', 'Backtesting'), h('small', 'Isolated SMA simulation')]),
+      !props.embedded ? h('summary', [h('span', 'Backtesting'), h('small', 'Isolated SMA simulation')]) : null,
       opened.value ? h('div', { class: 'backtest-body' }, [
         h('div', { class: 'backtest-heading' }, [
           h('div', [h('p', { class: 'eyebrow' }, 'STRATEGY LAB'), h('h2', 'Measure a saved-history strategy'),

@@ -33,6 +33,8 @@ Thumbs.db
 *.sqlite.lock
 *.migration
 *.backup
+*.backup-shm
+*.backup-wal
 *.sqlite
 *.sqlite3
 *.sqlite3-shm

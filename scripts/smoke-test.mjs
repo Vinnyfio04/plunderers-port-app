@@ -12,6 +12,10 @@ import { paperSessionChecks } from './paper-session-browser-checks.mjs'
 import { backtestChecks } from './backtest-browser-checks.mjs'
 import { workspaceLayoutChecks } from './workspace-layout-checks.mjs'
 import { indicatorDeletionChecks } from './indicator-delete-browser-checks.mjs'
+import { decisionApiChecks } from './decision-api-browser-checks.mjs'
+import { sqliteDecisionChecks } from './sqlite-decision-browser-checks.mjs'
+import { chartScaleChecks } from './chart-scale-browser-checks.mjs'
+import { runningChartChecks } from './running-chart-browser-checks.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const evidenceRoot = process.env.SMOKE_EVIDENCE_DIR || path.join(root, 'docs', 'evidence')
@@ -23,15 +27,21 @@ const captures = path.join(runDir, 'captures')
 const chromeProfile = path.join(runDir, 'chrome-profile')
 const execFileAsync = promisify(execFile)
 const decisionsOnly = process.argv.includes('--decisions-only')
+const sqliteDecisionsOnly = process.argv.includes('--sqlite-decisions-only')
+const recordedSqlite = process.argv.includes('--recorded-sqlite')
+assert.ok(!recordedSqlite || sqliteDecisionsOnly, '--recorded-sqlite requires --sqlite-decisions-only')
 const intervalsOnly = process.argv.includes('--intervals-only')
 const chatOnly = process.argv.includes('--chat-only')
 const chatComparisonOnly = process.argv.includes('--chat-comparison-only')
 const strategyOnly = process.argv.includes('--strategy-only')
 const backtestsOnly = process.argv.includes('--backtests-only')
 const layoutOnly = process.argv.includes('--layout-only')
+const chartOnly = process.argv.includes('--chart-only')
+const runningChart = process.argv.includes('--running-chart')
+const historyOnly = process.argv.includes('--history-only')
 const paperOnly = process.argv.includes('--paper-only')
-const focused = paperOnly || decisionsOnly || intervalsOnly || chatOnly || chatComparisonOnly || strategyOnly || backtestsOnly || layoutOnly
-const liveModel = decisionsOnly && process.argv.includes('--live-model')
+const focused = runningChart || chartOnly || sqliteDecisionsOnly || historyOnly || paperOnly || decisionsOnly || intervalsOnly || chatOnly || chatComparisonOnly || strategyOnly || backtestsOnly || layoutOnly
+const liveModel = (decisionsOnly || sqliteDecisionsOnly) && process.argv.includes('--live-model')
 const started = []
 // Preserve the fixture's declared arrival order under concurrent stress sends.
 // A single collector's receipts must not be reordered by a browser HTTP pool.
@@ -87,9 +97,9 @@ function start(command, args, env, name, cwd = root) {
   return child
 }
 
-async function runPython(args) {
+async function runPython(args, timeout = focused ? 15000 : 0) {
   const { stdout } = await execFileAsync(findPython(), args, { cwd: root, maxBuffer: 2_000_000,
-    timeout: focused ? 15000 : 0,
+    timeout,
     env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } })
   return stdout.trim()
 }
@@ -179,7 +189,11 @@ function startProvider() {
       assert.equal(snapshot.symbol, 'AAPL')
       assert.equal(snapshot.cutoff, snapshot.candles.at(-1).timestamp)
       const minute = snapshot.cutoff.slice(11, 16)
-      const expected = actions[minute]
+      const signal = snapshot.python_crossover.signal
+      const held = snapshot.paper_position.shares > 0
+      const expected = sqliteDecisionsOnly
+        ? [signal === 'upward' && !held ? 'buy' : signal === 'downward' && held ? 'close' : held ? 'hold' : 'wait', signal, 'accept']
+        : actions[minute]
       assert.ok(expected, `known cutoff ${minute}`)
       const reviewer = payload.questions.length === 1 && payload.questions[0].name === 'verdict'
       assert.deepEqual(payload.questions.map((item) => item.name), reviewer
@@ -264,6 +278,7 @@ async function value(selector) {
 }
 
 async function fill(selector, text) {
+  await revealWorkspace(`document.querySelector(${JSON.stringify(selector)})`)
   const found = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)});
     if (!el) return false;
     for(let parent=el.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
@@ -274,13 +289,33 @@ async function fill(selector, text) {
 }
 
 async function clickButton(label) {
-  const point = await evaluate(`(() => { const el = [...document.querySelectorAll('button')]
-    .find((item) => item.textContent.trim() === ${JSON.stringify(label)});
+  const expression = `[...document.querySelectorAll('button')].find(item=>item.textContent.trim() === ${JSON.stringify(label)})`
+  await revealWorkspace(expression)
+  await clickVisible(expression, `enabled button ${label}`)
+}
+
+// Route through the visible five-menu bar and sub-tabs before operating a mounted tool.
+async function revealWorkspace(expression) {
+  const route = await evaluate(`(()=>{const el=${expression}; const view=el?.closest('[data-workspace-menu]');
+    return view ? {menu:view.dataset.workspaceMenu,tab:view.dataset.workspaceTab} : null})()`)
+  if (!route) return
+  const trigger = `document.querySelector('[data-testid="workspace-menu-${route.menu}"]')`
+  if (!await evaluate(`${trigger}?.getAttribute('aria-expanded') === 'true'`)) await clickVisible(trigger,'workspace menu')
+  if (route.tab) {
+    const tab = `document.querySelector('[data-testid="workspace-tab-${route.menu}-${route.tab}"]')`
+    if (!await evaluate(`${tab}?.getAttribute('aria-selected') === 'true'`)) await clickVisible(tab,'workspace tab')
+  }
+}
+
+async function clickVisible(expression, label) {
+  const point = await evaluate(`(async() => { const el = ${expression};
     if (!el || el.disabled) return null;
     for(let parent=el.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
     el.scrollIntoView({ block: 'center' });
-    const r = el.getBoundingClientRect(); return { x: r.x + r.width/2, y: r.y + r.height/2 }; })()`)
-  assert.ok(point, `enabled button ${label} exists`)
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const r = el.getBoundingClientRect(), x=r.x+r.width/2,y=r.y+r.height/2;
+    return r.width>0 && r.height>0 && el.contains(document.elementFromPoint(x,y)) ? {x,y} : null; })()`)
+  assert.ok(point, `${label} is visible and receives the pointer`)
   await pageCdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: point.x,
     y: point.y, button: 'left', clickCount: 1 })
   await pageCdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: point.x,
@@ -353,8 +388,43 @@ async function cleanup() {
   }
 }
 
+async function openBrowser(frontendUrl,onEvent=null) {
+  const chromePath=findChrome()
+  chrome = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-first-run',
+    '--no-default-browser-check', '--remote-debugging-port=0',
+    `--user-data-dir=${chromeProfile}`, '--window-size=1400,1000', 'about:blank'],
+  { cwd: root, windowsHide: true, stdio: 'ignore' })
+  const debugPort = await chromeReady()
+  const targetResponse = await fetch(`http://127.0.0.1:${debugPort}/json/new?${encodeURIComponent('about:blank')}`,
+    { method: 'PUT' })
+  assert.ok(targetResponse.ok, 'Chrome target opens')
+  const target = await targetResponse.json()
+  pageCdp = new CDP(target.webSocketDebuggerUrl)
+  await pageCdp.open()
+  pageCdp.onEvent=onEvent
+  await pageCdp.send('Page.enable')
+  await pageCdp.send('Runtime.enable')
+  await pageCdp.send('Page.navigate',{url:frontendUrl})
+  await waitText('[data-testid="paper-cash"]', '$100000.00', 30000)
+  log('Real Chrome opened the Vue dashboard with a page-only $100,000 account')
+}
+
 async function main() {
+  if (runningChart) {
+    await fs.mkdir(runDir,{recursive:true})
+    const url='http://127.0.0.1:5173/'
+    await ready(url,'Existing Vue/Vite')
+    await ready(url+'api/health','Existing proxied FastAPI')
+    const exceptions=[]
+    await openBrowser(url,({method,params})=>{
+      if(method==='Runtime.exceptionThrown') exceptions.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text)
+    })
+    await runningChartChecks({evaluate,pageCdp,fill,clickButton,waitFor,waitText,value,runPython,
+      database:path.join(root,'backend','data','market.db'),evidenceRoot,log,exceptions})
+    return
+  }
   if (!focused) {
+    log(await runPython(['-B','-m','backend.check_stream_lifecycle']))
     log(await runPython(['-m', 'backend.check_continuous']))
     log(await runPython(['-m', 'backend.check_recent_history']))
     log(await runPython(['-m', 'backend.check_provider_failures']))
@@ -377,12 +447,13 @@ async function main() {
     }
     await fs.writeFile(candlesFile,rows.join('\n')+'\n')
   }
-  await runPython(['-m', 'backend.smoke_fixture', '--database', database, ...((paperOnly || !focused) ? ['--paper-ticker'] : [])])
+  if (sqliteDecisionsOnly) log(await runPython(['-m','backend.decision_sqlite_fixture','--database',database,...(recordedSqlite ? ['--recorded'] : [])], recordedSqlite ? 60000 : 15000))
+  else await runPython(['-m', 'backend.smoke_fixture', '--database', database, ...((paperOnly || !focused) ? ['--paper-ticker'] : [])])
   if (backtestsOnly || !focused) {
     await runPython(['-c', `from backend.check_backtests import fixture; from backend.yahoo_history import save_bars; from pathlib import Path; from datetime import timedelta; from backend.check_backtests import START; config,dataset=fixture(); bars=[{k:b[k] for k in ('timestamp','open','high','low','close','volume')} for b in dataset['bars']]; bars.extend(dict(timestamp=(START+timedelta(minutes=i)).isoformat().replace('+00:00','Z'),open=8,high=8,low=8,close=8,volume=100) for i in range(7,57)); save_bars(Path(${JSON.stringify(database)}),'BTST',bars,START+timedelta(days=1))`])
   }
   const initial = await state().catch(() => null)
-  assert.equal(initial, null, 'account is initialized only by the backend')
+  if (!sqliteDecisionsOnly) assert.equal(initial, null, 'account is initialized only by the backend')
   const backendPort = await freePort()
   const frontendPort = await freePort()
   const providerHarness = startProvider()
@@ -401,6 +472,7 @@ async function main() {
     assert.ok(process.env.OPENAI_API_KEY,'live model requires a privately loaded OPENAI_API_KEY')
     Object.assign(backendEnv,{DECISION_PROVIDER:'openai',OPENAI_BASE_URL:'https://api.openai.com/v1',OPENAI_API_KEY:process.env.OPENAI_API_KEY})
   }
+  if (sqliteDecisionsOnly) Object.assign(backendEnv,{MARKET_CANDLE_FILE:'',MARKET_PAPER_FIXTURE:'0',MARKET_MANUAL_TEST_FEED:'1',MARKET_TEST_FEED:'0'})
   const launchBackend = () => start(findPython(), ['-m', 'uvicorn', 'backend.main:app', '--host', '127.0.0.1',
     '--port', String(backendPort)], backendEnv, 'FastAPI')
   let appBackend = launchBackend()
@@ -416,22 +488,17 @@ async function main() {
   await ready(`http://127.0.0.1:${backendPort}/api/health`, 'FastAPI')
   await ready(frontendUrl, 'Vue/Vite')
 
-  const chromePath = findChrome()
-  chrome = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-first-run',
-    '--no-default-browser-check', '--remote-debugging-port=0',
-    `--user-data-dir=${chromeProfile}`, '--window-size=1400,1000', 'about:blank'],
-  { cwd: root, windowsHide: true, stdio: 'ignore' })
-  const debugPort = await chromeReady()
-  const targetResponse = await fetch(`http://127.0.0.1:${debugPort}/json/new?${encodeURIComponent(frontendUrl)}`,
-    { method: 'PUT' })
-  assert.ok(targetResponse.ok, 'Chrome target opens')
-  const target = await targetResponse.json()
-  pageCdp = new CDP(target.webSocketDebuggerUrl)
-  await pageCdp.open()
-  await pageCdp.send('Page.enable')
-  await pageCdp.send('Runtime.enable')
-  await waitText('[data-testid="paper-cash"]', '$100000.00', 30000)
-  log('Real Chrome opened the Vue dashboard with a page-only $100,000 account')
+  await openBrowser(frontendUrl)
+  if (chartOnly) {
+    await chartScaleChecks({evaluate,pageCdp,clickButton,waitFor,evidenceRoot,log})
+    return
+  }
+  if (sqliteDecisionsOnly) {
+    await sqliteDecisionChecks({evaluate,fill,clickButton,waitFor,waitText,value,pageCdp,
+      runPython,database,evidenceRoot,log,liveModel,recordedSqlite,decodePixels,harness:providerHarness})
+    log(`PASS SQLite-backed Decision API through Chrome; model=${liveModel ? 'real' : 'offline stub'}; production unchanged`)
+    return
+  }
   if (paperOnly) {
     await paperSessionChecks({ evaluate, fill, clickButton, waitFor, waitText, value, pageCdp,
       state, appendCandle, evidenceRoot, database, runPython, log })
@@ -439,8 +506,9 @@ async function main() {
   }
   if (layoutOnly || !focused) {
     await workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButton, waitFor, waitText, value, state, evidenceRoot, log, exerciseIndicators: layoutOnly })
+    await chartScaleChecks({evaluate,pageCdp,clickButton,waitFor,evidenceRoot,log})
     await indicatorDeletionChecks({ evaluate, fill, clickButton, waitFor, waitText, pageCdp, state, runPython, database, evidenceRoot, log })
-    if (layoutOnly) { log('PASS focused workspace layout and sidebar indicators'); return }
+    if (layoutOnly) { log('PASS focused Draft A workspace and indicator controls'); return }
   }
   if (backtestsOnly || !focused) {
     await backtestChecks({ evaluate, fill, clickButton, waitFor, waitText, value, pageCdp, runPython, database, root, evidenceRoot, restartBackend, log })
@@ -471,7 +539,7 @@ async function main() {
     log('PASS shared Python SMA/crossover: chart, strategy preview and frozen assessment agree; stale response rejected; zero orders')
     return
   }
-  if (process.argv.includes('--history-only')) {
+  if (historyOnly) {
     await continuousSessionChecks()
     log('PASS focused company-history browser checks; decision/paper regression not run in this mode')
     return
@@ -519,7 +587,11 @@ async function main() {
 
   await paperSessionChecks({ evaluate, fill, clickButton, waitFor, waitText, value, pageCdp,
     state, appendCandle, evidenceRoot, database, runPython, log })
+  await decisionApiChecks({evaluate,fill,clickButton,waitText,waitFor,pageCdp,restartBackend,evidenceRoot,log})
   await continuousSessionChecks()
+  const sqliteRun = await execFileAsync(process.execPath,[path.join(root,'scripts','smoke-test.mjs'),'--sqlite-decisions-only'],
+    {cwd:root,env:{...process.env,OPENAI_API_KEY:''},timeout:120000,maxBuffer:2_000_000,windowsHide:true})
+  log(sqliteRun.stdout.trim())
   log(`PASS browser=Chrome backend=FastAPI UI=Vue SQLite=isolated provider=stubbed calls=${providerHarness.requests.length}`)
 }
 
@@ -630,6 +702,7 @@ async function chatComparisonChecks(harness) {
   const lastText = () => evaluate(`[...document.querySelectorAll('[data-testid="chat-assistant-message"]')].at(-1).textContent`)
   const lastResult = () => evaluate(`JSON.parse([...document.querySelectorAll('[data-testid="chat-assistant-message"]')].at(-1).querySelector('.chat-tool-record p:last-child code').textContent)`)
   const screenshot = async (name, target='.chat-panel') => {
+    await revealWorkspace(`document.querySelector(${JSON.stringify(target)})`)
     await evaluate(`document.querySelector('[data-testid="chat-messages"]').scrollTop=100000; document.querySelector(${JSON.stringify(target)}).scrollIntoView({block:'start'})`)
     await evaluate(`window.scrollTo(0,0)`)
     const shot = await pageCdp.send('Page.captureScreenshot', {format:'png'})
@@ -997,6 +1070,7 @@ async function continuousSessionChecks() {
   await pageCdp.send('Network.enable')
   await pageCdp.send('Network.setBlockedURLs',{urls:['*/api/indicator-types','*/api/indicators?*']})
   const selectCompany=async()=>{
+    await revealWorkspace(`document.querySelector('[data-testid="watchlist-AAPL"]')`)
     const point=await evaluate(`(()=>{const el=document.querySelector('[data-testid="watchlist-AAPL"]');
       for(let parent=el.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
       el.scrollIntoView();const r=el.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`)
@@ -1010,6 +1084,11 @@ async function continuousSessionChecks() {
   await waitExactText('[data-testid="socket-status"]','connected')
   await pageCdp.send('Network.setBlockedURLs',{urls:[]})
   await selectCompany()
+  await waitFor(async()=>evaluate(`!document.querySelector('.indicator-form button').disabled`),'replacement company chart and supporting load complete')
+  await waitText('[data-testid="decision-readiness"]','Add two SMAs')
+  assert.equal(await evaluate(`document.querySelector('[data-testid="ask-about-chart"]').disabled`),true,
+    'loaded chart without an SMA pair still blocks model analysis')
+  await waitExactText('[data-testid="socket-status"]','connected')
   await waitText('[data-testid="detail-close"]','100')
   log('Closed-market company selection loaded 1,950 saved candles through Vue proxy, including with indicator requests unavailable')
   const deliver = async (source,receipt,price,volume) => {
@@ -1051,6 +1130,11 @@ async function continuousSessionChecks() {
   await panForLabels()
   await waitFor(async()=>evaluate(`window.__axisLabels.some(x=>x.includes('11/16/2026 14:30'))`),'mobile dated axis')
   await pageCdp.send('Emulation.clearDeviceMetricsOverride')
+  // Inspect the live candle through the new visible tool route. Panning above leaves
+  // the crosshair over an older candle; it must not drive this live-update assertion.
+  await fill('[aria-label="Inspect candle by UTC timestamp"]','2026-11-16T14:30:00Z')
+  assert.equal(await evaluate(`Boolean(document.querySelector('[data-testid="detail-close"]').getClientRects().length)`),true,
+    'stream latency is measured in the visible candle inspector')
   await deliver('2026-11-16T14:30:20Z','2026-11-16T14:30:21Z',103,9)
   await waitText('[data-testid="detail-close"]','103')
   await deliver('2026-11-16T14:30:20Z','2026-11-16T14:30:22Z',103,9)

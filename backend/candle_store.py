@@ -34,6 +34,8 @@ from backend.interval_history import SCHEMA as INTERVAL_SCHEMA
 SCHEMA += DAILY_SCHEMA + INTERVAL_SCHEMA
 from backend.backtest_store import SCHEMA as BACKTEST_SCHEMA
 SCHEMA += BACKTEST_SCHEMA
+from backend.decision_state import SCHEMA as DECISION_STATE_SCHEMA
+SCHEMA += DECISION_STATE_SCHEMA
 
 
 def epoch(value):
@@ -65,6 +67,12 @@ def session_for(start):
 
 
 def initialize(c):
+    _initialize_market(c)
+    with c:
+        c.execute('INSERT OR IGNORE INTO schema_migrations VALUES (6,?)', (datetime.now(timezone.utc).isoformat(),))
+
+
+def _initialize_market(c):
     c.executescript(SCHEMA)
     if c.execute('SELECT 1 FROM schema_migrations WHERE version=1').fetchone():
         if not c.execute('SELECT 1 FROM schema_migrations WHERE version=2').fetchone():

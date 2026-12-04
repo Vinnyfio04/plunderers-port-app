@@ -64,7 +64,7 @@ export async function paperSessionChecks({ evaluate, fill, clickButton, waitFor,
   await waitText('[data-testid="paper-cash"]','$99951.00')
   assert.equal(Number(await entry()),10.334,'partial sell preserves proportional cent-based basis')
   await pageCdp.send('Emulation.setDeviceMetricsOverride',{width:1009,height:871,deviceScaleFactor:1,mobile:false})
-  await evaluate(`document.querySelector('.paper-panel').closest('details').open=true; document.querySelector('.paper-panel').scrollIntoView()`)
+  await evaluate(`document.querySelector('.paper-panel').scrollIntoView()`)
   await fs.writeFile(path.join(evidence,'open-position.png'),Buffer.from((await pageCdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'))
 
   // Failure cannot debit cash; subsequent successful trades remain possible.
@@ -84,7 +84,9 @@ export async function paperSessionChecks({ evaluate, fill, clickButton, waitFor,
   assert.equal(Number(await entry()),10.334,'entry line restored after capture')
   const snapshot = JSON.parse(await runPython(['-c',`import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); print(c.execute('SELECT snapshot_json FROM decision_snapshots ORDER BY rowid DESC LIMIT 1').fetchone()[0])`,database]))
   assert.deepEqual([snapshot.paper_position.cash,snapshot.paper_position.shares],[100000,0])
-  assert.ok(snapshot.account_context.includes('Hypothetical'))
+  assert.ok(snapshot.account_context.includes('Strategy paper account'))
+  assert.ok(snapshot.strategy_account.account_id.startsWith('strategy_'))
+  assert.deepEqual([snapshot.strategy_account.cash,snapshot.strategy_account.shares],[100000,0], 'separate Strategy account, not private manual account')
   assert.equal(await cash(),'$99951.00','assessment never trades')
 
   await fill('[aria-label="Select dashboard mode"]','replay')

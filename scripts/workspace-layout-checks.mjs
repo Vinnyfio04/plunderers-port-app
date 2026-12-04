@@ -3,65 +3,104 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 
 export async function workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButton, waitFor, waitText, value, state, evidenceRoot, log, exerciseIndicators }) {
-  const initial = await evaluate(`[...document.querySelectorAll('.workspace-sidebar > details')].map(section=>({name:section.querySelector('summary').textContent,open:section.open}))`)
-  assert.ok(initial.length > 0, 'Workspace sections exist')
-  assert.ok(initial.every(section=>!section.open), 'all Workspace sections start collapsed')
-  for (let index=0;index<initial.length;index++) {
-    await waitFor(async()=>{
-      if (await evaluate(`document.querySelectorAll('.workspace-sidebar > details')[${index}].open`)) return true
-      const point = await evaluate(`(async()=>{const summary=document.querySelectorAll('.workspace-sidebar > details')[${index}].querySelector('summary');
-        summary.scrollIntoView({block:'center'});await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-        const r=summary.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
-        return summary.contains(document.elementFromPoint(x,y))?{x,y}:null})()`)
-      if (!point) return false
-      for (const type of ['mousePressed','mouseReleased']) await pageCdp.send('Input.dispatchMouseEvent',{type,...point,button:'left',clickCount:1})
-      return evaluate(`document.querySelectorAll('.workspace-sidebar > details')[${index}].open`)
-    }, `opening ${initial[index].name}`)
+  const menus = ['Watchlist','Indicators','Paper trading','Market details','Chat']
+  const visible = selector => evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)})?.getClientRects().length)`)
+  const settle = () => evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))')
+  const panelOpen = () => evaluate(`!document.querySelector('[data-testid="workspace-panel"]').hidden`)
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.workspace-menu-button')].map(b=>b.textContent.trim())`),menus)
+  assert.equal(await panelOpen(),false,'all menus start closed')
+  await evaluate(`window.__layoutCanvas=document.querySelector('[data-testid="market-chart"] canvas');window.__workspaceAudio=document.querySelector('audio')`)
+  const fullWidth = await evaluate(`document.querySelector('.workspace-main').getBoundingClientRect().width`)
+  for (const menu of menus) {
+    await clickButton(menu)
+    await waitFor(()=>panelOpen(),`${menu} opens`)
+    assert.equal(await value('#workspace-panel-title'),menu)
+    assert.equal(await evaluate(`document.querySelectorAll('.workspace-menu-button[aria-expanded="true"]').length`),1)
   }
+  await clickButton('Indicators')
+  for (const [tab,selector] of [['Indicator setup','.indicator-form'],['SMA strategy','.strategy-form'],['Decision analysis','.decision-panel'],['Backtesting','.backtest-form']]) {
+    await clickButton(tab)
+    await waitFor(()=>visible(selector),`${tab} visible`)
+    assert.equal(await evaluate(`document.querySelectorAll('[data-workspace-menu="indicators"][role="tabpanel"]:not([hidden])').length`),1)
+  }
+  await evaluate(`document.querySelector('#workspace-tab-indicators-backtesting').focus()`)
+  await pageCdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowLeft',code:'ArrowLeft',windowsVirtualKeyCode:37})
+  await waitFor(()=>visible('.decision-panel'),'arrow-key tab navigation')
+  await pageCdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27})
+  await waitFor(async()=>!await panelOpen(),'Escape closes dock')
+  assert.equal(await evaluate(`document.activeElement.dataset.testid`),'workspace-menu-indicators','Escape returns focus to menu')
+  await clickButton('Indicators')
+  await waitFor(()=>visible('.decision-panel'),'reopening retains selected sub-tab')
+  await clickButton('Indicators')
+  assert.equal(await panelOpen(),false,'active icon toggles closed')
+
+  const drafts = [['Indicator name','Retained indicator draft'],['Strategy order size','3'],['Paper share quantity','7'],['Chat message','Retained chat draft']]
+  await clickButton('Backtesting')
+  await waitFor(()=>visible('[aria-label="Backtest Ticker"]'),'backtest draft exists')
+  await fill('[aria-label="Backtest Ticker"]','KEEP')
+  await evaluate(`window.__workspaceBacktestInput=document.querySelector('[aria-label="Backtest Ticker"]')`)
+  for (const [label,text] of drafts) await fill(`[aria-label="${label}"]`,text)
+  await clickButton('Market details')
+  await clickButton('Feed status')
+  await waitFor(()=>visible('.feed-panel'),'feed diagnostics visible')
+  await clickButton('Inspect candle')
+  await waitFor(()=>visible('[data-testid="candle-details"]'),'candle inspector visible')
+  for (const [label,text] of [...drafts,['Backtest Ticker','KEEP']]) {
+    assert.equal(await evaluate(`document.querySelector('[aria-label="${label}"]').value`),text,`${label} survives menu switches`)
+  }
+  assert.equal(await evaluate(`window.__workspaceBacktestInput===document.querySelector('[aria-label="Backtest Ticker"]') && window.__workspaceAudio===document.querySelector('audio')`),true,'backtest and voice elements stay mounted')
+  assert.equal((await state()).orders,0,'navigation creates no orders')
   await evaluate(`window.__workspaceReloadMarker='old-document'`)
   await pageCdp.send('Page.reload',{ignoreCache:true})
-  await waitFor(async()=>evaluate(`window.__workspaceReloadMarker!=='old-document' && document.querySelectorAll('.workspace-sidebar > details').length===${initial.length} && !document.querySelector('.indicator-form button').disabled`),'refreshed workspace ready')
-  assert.equal(await evaluate(`document.querySelectorAll('.workspace-sidebar > details[open]').length`),0,'refresh collapses every previously opened section')
-  const original = await evaluate(`(()=>{const aside=document.querySelector('.workspace-sidebar');
-    window.__layoutCanvas=document.querySelector('[data-testid="market-chart"] canvas');
-    const sections=[...aside.children].filter(el=>el.tagName==='DETAILS');
-    return sections.map(el=>el.open)})()`)
-  await pageCdp.send('Emulation.setDeviceMetricsOverride', { width: 1009, height: 871, deviceScaleFactor: 1, mobile: false })
-  const collapsedShot = await pageCdp.send('Page.captureScreenshot', { format: 'png' })
-  const structure = async () => evaluate(`(()=>{const main=document.querySelector('.workspace-main'),aside=document.querySelector('.workspace-sidebar');
-    return {chartLast:main.lastElementChild?.classList.contains('chart-panel'),
-      toolsInSidebar:['.indicator-dock','.inspector','.feed-panel','.backtest-workspace','.attribution'].every(selector=>Boolean(aside.querySelector(selector))),
-      noPageOverflow:document.documentElement.scrollWidth<=window.innerWidth+1,
-      sidebarWidth:aside.getBoundingClientRect().width}})()`)
-  assert.deepEqual(await structure(), { chartLast: true, toolsInSidebar: true, noPageOverflow: true, sidebarWidth: 336 })
-  const point = await evaluate(`(()=>{const summary=document.querySelector('[data-testid="indicator-dock"] > summary');
-    summary.scrollIntoView({block:'center'});const r=summary.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()`)
-  for (const type of ['mousePressed', 'mouseReleased']) await pageCdp.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 })
-  await waitFor(async () => evaluate(`document.querySelector('[data-testid="indicator-dock"]').open`), 'real click opens Indicators dropdown')
-  assert.equal(await evaluate(`document.querySelector('.indicator-panel').getBoundingClientRect().width<=document.querySelector('.workspace-sidebar').clientWidth`), true)
+  await waitFor(()=>evaluate(`window.__workspaceReloadMarker!=='old-document' && document.querySelectorAll('.workspace-menu-button').length===5 && !document.querySelector('.indicator-form button').disabled`),'refreshed workspace ready')
+  assert.equal(await panelOpen(),false,'refresh closes all menus')
+  await evaluate(`window.__layoutCanvas=document.querySelector('[data-testid="market-chart"] canvas')`)
+  await pageCdp.send('Emulation.setDeviceMetricsOverride',{width:1009,height:871,deviceScaleFactor:1,mobile:false})
+  await settle()
+  const collapsedShot=await pageCdp.send('Page.captureScreenshot',{format:'png'})
+  const structure=()=>evaluate(`(()=>{const main=document.querySelector('.workspace-main'),aside=document.querySelector('.workspace-panel');
+    const m=main.getBoundingClientRect(),a=aside.getBoundingClientRect();
+    const icons=[...document.querySelectorAll('.workspace-menu-button')].map(b=>b.getBoundingClientRect().top);
+    return {chartLast:main.lastElementChild.classList.contains('chart-panel'),noPageOverflow:document.documentElement.scrollWidth<=innerWidth+1,
+      oneIconRow:Math.max(...icons)-Math.min(...icons)<1,dockRight:!aside.hidden && a.left>=m.right-1,mobileAbove:!aside.hidden && a.bottom<=m.top+1}})()`)
+  await clickButton('Indicators')
+  await clickButton('Indicator setup')
+  await settle()
+  const desktop=await structure()
+  assert.equal(desktop.dockRight,true)
+  assert.equal(desktop.chartLast,true)
+  assert.equal(desktop.noPageOverflow,true)
+  assert.equal(desktop.oneIconRow,true)
+  const dockWidth=await evaluate(`document.querySelector('.workspace-main').getBoundingClientRect().width`)
+  await clickButton('Indicators')
+  await settle()
+  assert.ok(await evaluate(`document.querySelector('.workspace-main').getBoundingClientRect().width`)>dockWidth+200,'closing dock restores chart width')
+  await clickButton('Indicators')
+  await settle()
   if (exerciseIndicators) {
-    await waitFor(async () => evaluate(`!document.querySelector('.indicator-form button').disabled`), 'ready sidebar indicator controls')
-    await fill('[aria-label="Indicator type"]', 'sma')
-    await fill('[aria-label="Indicator name"]', 'Sidebar SMA')
-    await fill('[aria-label="Indicator window"]', '3')
+    await waitFor(()=>evaluate(`!document.querySelector('.indicator-form button').disabled`),'ready indicator controls')
+    await fill('[aria-label="Indicator type"]','sma')
+    await fill('[aria-label="Indicator name"]','Dock SMA')
+    await fill('[aria-label="Indicator window"]','3')
     await clickButton('Add indicator')
-    await waitText('.indicator-list', 'Sidebar SMA')
-    let stored = (await state()).indicators.find(row => row.name === 'Sidebar SMA')
-    assert.equal(stored.settings.window, 3)
-    const indicatorId = await evaluate(`fetch('/api/indicators?symbol=AAPL&timeframe=1m').then(r=>r.json()).then(data=>data.instances.find(row=>row.name==='Sidebar SMA').indicator_id)`)
-    await evaluate(`document.querySelector('[data-testid="candle-inspector-dock"]').open=true`)
-    await fill('[aria-label="Inspect candle by UTC timestamp"]', '2026-11-09T14:32:00Z')
-    await waitText(`[data-testid="indicator-value-${indicatorId}"]`, '10.333333333333334 price')
-    await fill('[aria-label="Sidebar SMA window"]', '2')
-    await clickButton('Update Sidebar SMA')
-    await waitText(`[data-testid="indicator-value-${indicatorId}"]`, '10.5 price')
-    stored = (await state()).indicators.find(row => row.name === 'Sidebar SMA')
-    assert.equal(stored.settings.window, 2)
-    assert.equal((await state()).orders, 0)
+    await waitText('.indicator-list','Dock SMA')
+    let stored=(await state()).indicators.find(row=>row.name==='Dock SMA')
+    assert.equal(stored.settings.window,3)
+    const indicatorId=await evaluate(`fetch('/api/indicators?symbol=AAPL&timeframe=1m').then(r=>r.json()).then(data=>data.instances.find(row=>row.name==='Dock SMA').indicator_id)`)
+    await fill('[aria-label="Inspect candle by UTC timestamp"]','2026-11-09T14:32:00Z')
+    await clickButton('Indicator setup')
+    await waitText(`[data-testid="indicator-value-${indicatorId}"]`,'10.333333333333334 price')
+    await fill('[aria-label="Dock SMA window"]','2')
+    await clickButton('Update Dock SMA')
+    await waitText(`[data-testid="indicator-value-${indicatorId}"]`,'10.5 price')
+    stored=(await state()).indicators.find(row=>row.name==='Dock SMA')
+    assert.equal(stored.settings.window,2)
+    assert.equal((await state()).orders,0)
   }
-  assert.equal(await evaluate(`window.__layoutCanvas===document.querySelector('[data-testid="market-chart"] canvas')`), true)
+  assert.equal(await evaluate(`window.__layoutCanvas===document.querySelector('[data-testid="market-chart"] canvas')`),true)
+  await evaluate(`document.querySelector('[data-testid="market-chart"]').scrollIntoView({block:'center'})`)
   const chartMapState = async () => evaluate(`(()=>{const el=document.querySelector('[data-testid="market-chart"]');const style=getComputedStyle(el);
-    return {visibleSpan:parseFloat(el.dataset.chartVisibleSpan),priceRange:JSON.parse(el.dataset.chartVisiblePriceRange),size:parseFloat(style.getPropertyValue('--chart-map-size')),x:parseFloat(style.getPropertyValue('--chart-map-x'))}})()`)
+    return {visibleSpan:parseFloat(el.dataset.chartVisibleSpan),priceRange:JSON.parse(el.dataset.chartVisiblePriceRange),autoPrice:el.dataset.chartAutoPrice==='true',size:parseFloat(style.getPropertyValue('--chart-map-size')),x:parseFloat(style.getPropertyValue('--chart-map-x'))}})()`)
   const samePriceRange = (left, right) => Math.abs(left.from-right.from)<0.000001 && Math.abs(left.to-right.to)<0.000001
   const chartPoint = await evaluate(`(()=>{const r=document.querySelector('[data-testid="market-chart"]').getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2}})()`)
   const mapBeforeHorizontalScroll = await chartMapState()
@@ -73,8 +112,7 @@ export async function workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButt
     horizontalScrollStates.push(current)
     assert.ok(Math.abs(current.visibleSpan - mapBeforeHorizontalScroll.visibleSpan) < 0.000001,
       `Shift+wheel horizontal scroll preserves visible candle span (${current.visibleSpan} vs ${mapBeforeHorizontalScroll.visibleSpan})`)
-    assert.ok(samePriceRange(current.priceRange, mapBeforeHorizontalScroll.priceRange),
-      `Shift+wheel horizontal scroll preserves y-axis range (${JSON.stringify(current.priceRange)} vs ${JSON.stringify(mapBeforeHorizontalScroll.priceRange)})`)
+    assert.equal(current.autoPrice,true,'horizontal navigation keeps native automatic price fitting enabled')
     assert.ok(Math.abs(current.size - mapBeforeHorizontalScroll.size) < 0.01,
       `Shift+wheel horizontal scroll preserves chart zoom (${current.size} vs ${mapBeforeHorizontalScroll.size})`)
   }
@@ -85,6 +123,7 @@ export async function workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButt
   await pageCdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...chartPoint, deltaX: 0, deltaY: -240, modifiers: 8 })
   await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))`)
   const manualPriceZoom = await chartMapState()
+  assert.equal(manualPriceZoom.autoPrice,false,'deliberate price-axis scaling enters native manual mode')
   assert.equal(samePriceRange(manualPriceZoom.priceRange, mapBeforeHorizontalScroll.priceRange), false,
     'deliberate price-axis scaling remains available')
   await pageCdp.send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...chartPoint, deltaX: 0, deltaY: 240, modifiers: 8 })
@@ -92,31 +131,48 @@ export async function workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButt
   const manualPriceZoomAfterScroll = await chartMapState()
   assert.ok(samePriceRange(manualPriceZoomAfterScroll.priceRange, manualPriceZoom.priceRange),
     'horizontal scroll preserves a manually selected y-axis range')
-  const directory = path.join(evidenceRoot, `workspace-sidebar-${Date.now()}`)
-  await fs.mkdir(directory, { recursive: true })
-  await fs.writeFile(path.join(directory, 'workspace_collapsed_on_refresh.png'), Buffer.from(collapsedShot.data, 'base64'))
-  await evaluate(`document.querySelector('.indicator-dock').scrollIntoView({block:'nearest'});window.scrollTo(0,0)`)
-  let shot = await pageCdp.send('Page.captureScreenshot', { format: 'png' })
-  await fs.writeFile(path.join(directory, 'indicators_in_workspace.png'), Buffer.from(shot.data, 'base64'))
-  await pageCdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true })
-  await evaluate(`document.querySelectorAll('.workspace-sidebar > details').forEach(el=>el.open=false)`)
-  const mobile = await structure()
-  assert.equal(mobile.noPageOverflow, true)
-  assert.equal(mobile.chartLast, true)
-  assert.equal(await evaluate(`document.querySelector('.workspace-sidebar').getBoundingClientRect().bottom<=document.querySelector('.workspace-main').getBoundingClientRect().top+1`), true,
-    'mobile tools precede the main chart, with no tools below it')
-  await evaluate(`document.querySelector('[data-testid="market-chart"]').scrollIntoView({block:'end'})`)
-  shot = await pageCdp.send('Page.captureScreenshot', { format: 'png' })
-  await fs.writeFile(path.join(directory, 'mobile_chart_last.png'), Buffer.from(shot.data, 'base64'))
+  // Opening and closing the dock retains the user's exact logical and price ranges.
+  const beforeDockToggle=await chartMapState()
+  await clickButton('Indicators')
+  await settle()
+  await clickButton('Indicators')
+  await settle()
+  const afterDockToggle=await chartMapState()
+  assert.ok(Math.abs(afterDockToggle.visibleSpan-beforeDockToggle.visibleSpan)<.000001,'dock resize retains logical span')
+  assert.ok(samePriceRange(afterDockToggle.priceRange,beforeDockToggle.priceRange),'dock resize retains manually scaled price axis')
+  assert.equal(await evaluate(`window.__layoutCanvas===document.querySelector('[data-testid="market-chart"] canvas')`),true)
+  const directory=path.join(evidenceRoot,`workspace-draft-a-${Date.now()}`)
+  await fs.mkdir(directory,{recursive:true})
+  await fs.writeFile(path.join(directory,'desktop-closed.png'),Buffer.from(collapsedShot.data,'base64'))
+  await evaluate(`document.querySelector('.workspace-panel').scrollTop=0;window.scrollTo(0,0)`)
+  await settle()
+  await fs.writeFile(path.join(directory,'desktop-indicators.png'),Buffer.from((await pageCdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'))
+  for (const menu of ['Paper trading','Market details','Chat']) {
+    await clickButton(menu)
+    await evaluate(`document.querySelector('.workspace-panel').scrollTop=0;window.scrollTo(0,0)`)
+    await fs.writeFile(path.join(directory,menu.toLowerCase().replaceAll(' ','-')+'.png'),Buffer.from((await pageCdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'))
+  }
+  await pageCdp.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true})
+  await clickButton('Indicators')
+  await clickButton('Indicator setup')
+  await settle()
+  const mobile=await structure()
+  assert.equal(mobile.noPageOverflow,true)
+  assert.equal(mobile.oneIconRow,true)
+  assert.equal(mobile.mobileAbove,true,'mobile dock precedes chart')
+  await evaluate('window.scrollTo(0,0)')
+  await fs.writeFile(path.join(directory,'mobile-indicators.png'),Buffer.from((await pageCdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'))
+  await clickButton('Indicators')
+  await waitFor(async()=>!await panelOpen(),'mobile icon closes tool panel')
+  assert.equal((await structure()).noPageOverflow,true)
   await pageCdp.send('Emulation.clearDeviceMetricsOverride')
-  await evaluate(`(()=>{const sections=[...document.querySelector('.workspace-sidebar').children].filter(el=>el.tagName==='DETAILS');
-    const original=${JSON.stringify(original)};sections.forEach((el,i)=>el.open=original[i]);document.querySelector('.workspace-sidebar').scrollTop=0;window.scrollTo(0,0)})()`)
-  await fs.writeFile(path.join(directory, 'observed.json'), JSON.stringify({ label: 'Constructed offline browser fixture; no live Yahoo/model call.',
-    desktop: { width: 1009, height: 871, chart_last: true, tools_in_sidebar: true, page_overflow: false },
-    mobile: { width: 390, height: 844, chart_last: true, tools_before_chart: true, page_overflow: false },
-    indicator_create_update_sqlite_checked: exerciseIndicators, same_chart_canvas: true,
-    horizontal_scroll: { preserves_time_zoom: true, preserves_price_axis: true, states: horizontalScrollStates },
-    manual_price_zoom: { remains_available: true, before_scroll: manualPriceZoom, after_scroll: manualPriceZoomAfterScroll },
-    all_sections_start_collapsed:true, all_open_by_click:true, refresh_collapses_all:true }, null, 2))
-  log(`Workspace layout PASS: Shift+wheel horizontal scroll preserves candle spacing and y-axis range; manual price-axis zoom remains available; all sections collapse on refresh and open by click; own Indicators dropdown, chart last, desktop/mobile fit${exerciseIndicators ? ', sidebar SMA create/update 3→2 agrees with SQLite/inspector' : ''}. Evidence: ${directory}`)
+  await settle()
+  await evaluate('window.scrollTo(0,0)')
+  await fs.writeFile(path.join(directory,'observed.json'),JSON.stringify({provenance:'Constructed offline fixture; no Yahoo/model call.',
+    desktop,mobile,five_menus:true,all_tools_reachable:true,one_panel_at_a_time:true,keyboard_tabs_and_escape:true,
+    drafts_backtests_voice_preserved:true,refresh_closes_all:true,indicator_create_update_sqlite_checked:exerciseIndicators,
+    same_chart_canvas:true,chart_expands_when_closed:true,dock_preserves_logical_and_price_range:true,
+    horizontal_scroll:{preserves_time_zoom:true,automatic_price_fitting:true,states:horizontalScrollStates},
+    manual_price_zoom:{remains_available:true,before_scroll:manualPriceZoom,after_scroll:manualPriceZoomAfterScroll}},null,2))
+  log(`PASS Draft A: five icons, right dock, all tool tabs, preserved drafts/voice/backtests, keyboard/focus, refresh, mobile layout, chart identity/pan/zoom${exerciseIndicators ? ' and indicator SQLite create/update' : ''}. Evidence: ${directory}`)
 }

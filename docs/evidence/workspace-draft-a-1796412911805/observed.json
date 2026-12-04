@@ -1,0 +1,81 @@
+{
+  "provenance": "Constructed offline fixture; no Yahoo/model call.",
+  "desktop": {
+    "chartLast": true,
+    "noPageOverflow": true,
+    "oneIconRow": true,
+    "dockRight": true,
+    "mobileAbove": false
+  },
+  "mobile": {
+    "chartLast": true,
+    "noPageOverflow": true,
+    "oneIconRow": true,
+    "dockRight": false,
+    "mobileAbove": true
+  },
+  "five_menus": true,
+  "all_tools_reachable": true,
+  "one_panel_at_a_time": true,
+  "keyboard_tabs_and_escape": true,
+  "drafts_backtests_voice_preserved": true,
+  "refresh_closes_all": true,
+  "indicator_create_update_sqlite_checked": true,
+  "same_chart_canvas": true,
+  "chart_expands_when_closed": true,
+  "dock_preserves_logical_and_price_range": true,
+  "horizontal_scroll": {
+    "preserves_time_zoom": true,
+    "preserves_price_axis": true,
+    "states": [
+      {
+        "visibleSpan": 1.807131,
+        "priceRange": {
+          "from": 8,
+          "to": 13
+        },
+        "size": 1408,
+        "x": 1356.13
+      },
+      {
+        "visibleSpan": 1.807131,
+        "priceRange": {
+          "from": 8,
+          "to": 13
+        },
+        "size": 1408,
+        "x": 217.07
+      },
+      {
+        "visibleSpan": 1.807131,
+        "priceRange": {
+          "from": 8,
+          "to": 13
+        },
+        "size": 1408,
+        "x": 1356.13
+      }
+    ]
+  },
+  "manual_price_zoom": {
+    "remains_available": true,
+    "before_scroll": {
+      "visibleSpan": 1.807131,
+      "priceRange": {
+        "from": 6.859491761016002,
+        "to": 14.140508238983998
+      },
+      "size": 1408,
+      "x": 217.07
+    },
+    "after_scroll": {
+      "visibleSpan": 1.807131,
+      "priceRange": {
+        "from": 6.859491761016002,
+        "to": 14.140508238983998
+      },
+      "size": 1408,
+      "x": 1356.13
+    }
+  }
+}

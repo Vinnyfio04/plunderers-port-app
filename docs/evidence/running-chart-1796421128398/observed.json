@@ -1,0 +1,41 @@
+{
+  "provenance": "Actual existing app at 127.0.0.1:5173 and production SQLite cached history; read-only navigation; no market/model fixtures or trade/model request.",
+  "observed": [
+    {
+      "timeframe": "1m",
+      "timestamp": "2026-12-04T20:59:00Z",
+      "count": 500,
+      "close": 345.69000244140625,
+      "auto": "true",
+      "painted_pixels": 8456,
+      "source": "Yahoo Finance minute history + WebSocket"
+    },
+    {
+      "timeframe": "5m",
+      "timestamp": "2026-12-04T20:55:00Z",
+      "count": 500,
+      "close": 345.69000244140625,
+      "auto": "true",
+      "painted_pixels": 10157,
+      "source": "Yahoo Finance 5m history + live minute aggregation"
+    },
+    {
+      "timeframe": "1m",
+      "timestamp": "2026-12-04T20:59:00Z",
+      "count": 500,
+      "close": 345.69000244140625,
+      "auto": "true",
+      "painted_pixels": 8456,
+      "source": "Yahoo Finance minute history + WebSocket"
+    }
+  ],
+  "status": {
+    "upstream": "market_closed",
+    "local_socket": "connected",
+    "source": "Yahoo Finance"
+  },
+  "reload_passed": true,
+  "sqlite_api_ui_match": true,
+  "uncaught_errors": [],
+  "no_account_or_decision_writes": true
+}

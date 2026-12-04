@@ -1,0 +1,106 @@
+{
+  "provenance": "Recorded project history copied through SQLite backup; replay clock at last saved receipt; no fresh Yahoo streaming claim.",
+  "provider": "Real model",
+  "production_unchanged": true,
+  "setup_checks": {
+    "no_pair": "422; analyst/reviewer not_run; button disabled",
+    "wrong_timeframe": "disabled",
+    "warmup": "disabled",
+    "model_calls": 0
+  },
+  "decision_id": "dec_4e5a6abd76e94262986767df404f81e9",
+  "request_id": "f854ebb1-e55b-4c55-98de-3b01b6f47ecc",
+  "model": "gpt-6-luna",
+  "reviewer_model": "gpt-6-luna",
+  "answers": [
+    {
+      "choice": "wait",
+      "confidence": 0.65,
+      "name": "action",
+      "probability": 0.72,
+      "type": "choice"
+    },
+    {
+      "choice": "upward",
+      "confidence": 0.99,
+      "name": "crossover",
+      "probability": 0.99,
+      "type": "choice"
+    },
+    {
+      "choice": "sufficient",
+      "confidence": 0.72,
+      "name": "evidence",
+      "probability": 0.81,
+      "type": "choice"
+    }
+  ],
+  "review": [
+    {
+      "choice": "reject_unsupported_signal",
+      "confidence": 0.4,
+      "name": "verdict",
+      "probabilities": [
+        {
+          "probability": 0.36,
+          "value": "accept"
+        },
+        {
+          "probability": 0.02,
+          "value": "reject_insufficient_cash"
+        },
+        {
+          "probability": 0.52,
+          "value": "reject_unsupported_signal"
+        },
+        {
+          "probability": 0.08,
+          "value": "reject_insufficient_evidence"
+        },
+        {
+          "probability": 0.02,
+          "value": "reject_other"
+        }
+      ],
+      "type": "choice"
+    }
+  ],
+  "analyst_status": "completed",
+  "reviewer_status": "completed",
+  "assessment_status": "blocked",
+  "current_validity": {
+    "valid": true,
+    "reasons": [],
+    "checked_at": "2026-12-04T18:51:24.201444+00:00",
+    "expires_at": "2026-12-04T18:52:19.603399Z"
+  },
+  "explanation": {
+    "basis": "Application explanation from recorded facts and checks; not hidden model reasoning.",
+    "evidence": [
+      "AAPL 1m through 2026-12-04T18:49:00Z UTC.",
+      "Fast SMA 345.970001 → 346.029999; slow SMA 346.062500 → 346.000000. Crossover: upward.",
+      "Strategy account v1: $100000.00 available, 0 shares; configured entry 1 shares costs an estimated $346.03.",
+      "No entry is proposed; remain flat."
+    ],
+    "reasons": [
+      "Wait requires a flat position without an upward crossover; observed 0 shares, upward.",
+      "Reviewer verdict: reject_unsupported_signal; Python observed 0 shares, cash 100000.0, price 346.0299987792969, and upward crossover."
+    ],
+    "summary": "Wait proposal is not approved: Wait requires a flat position without an upward crossover; observed 0 shares, upward. Reviewer verdict: reject_unsupported_signal; Python observed 0 shares, cash 100000.0, price 346.0299987792969, and upward crossover.",
+    "uncertainty": [
+      "A chart/strategy match does not establish future profitability.",
+      "Simulation uses stored last prices, not executable bid/ask quotes."
+    ]
+  },
+  "numeric_fingerprint_version": 2,
+  "ui_sqlite_answers_match": true,
+  "decoded_png_hash_matches": true,
+  "strategy_account": {
+    "cash": 100000,
+    "shares": 0,
+    "version": 1,
+    "unchanged": true
+  },
+  "orders_added": 0,
+  "fills_added": 0
+}

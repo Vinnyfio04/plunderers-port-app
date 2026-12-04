@@ -157,8 +157,9 @@ export async function backtestChecks({ evaluate, fill, clickButton, waitFor, wai
 
   // Stop/start the actual backend, then reload and reopen the saved result.
   await restartBackend()
+  await evaluate('window.__backtestBeforeReload=true')
   await pageCdp.send('Page.reload')
-  await waitFor(async () => evaluate(`Boolean(document.querySelector('[data-testid="paper-cash"]'))`), 'reloaded workspace')
+  await waitFor(async () => evaluate(`!window.__backtestBeforeReload && Boolean(document.querySelector('[data-testid="paper-cash"]'))`), 'reloaded workspace')
   await clickButton('Backtesting')
   await waitFor(async () => evaluate(`Boolean(document.querySelector('[data-run-id="${firstId}"]'))`), 'saved run after reload')
   await evaluate(`document.querySelector('[data-run-id="${firstId}"]').click()`)
