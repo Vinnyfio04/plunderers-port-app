@@ -1,5 +1,17 @@
 # Prompt archive
 
+Prompt 91 approves committing/pushing the reviewed Decision API paper bot and UI improvements, then merging the feature into main and pushing main, with remote synchronization checks.
+
+Prompt 90 moves chart history/loading/session details into Market details → Feed status and adds an exchange-status label beside the chart title (red Market Closed, green Market Open).
+
+Prompt 89 moves explanatory text into accessible information buttons throughout Indicators, Paper trading, Market details and Chat, with clearer control grouping and desktop/mobile browser checks. Live state, errors, financial values and decision explanations remain visible.
+
+Prompt 88 restarts the existing frontend/backend, privately loads configuration, verifies schema 7 and preserved stored identities, and checks the actual SQLite-backed chart without trading.
+
+Prompt 87 authorizes implementing the Decision API paper-bot plan with sequential verification and diagnosis/correction/retest before advancing. It adds explicit Strategy automation, saved outcomes and isolated browser/API checks, with no commit or push before student review.
+
+Prompt 86 creates and verifies `codex/decision-api-bot` from integrated main, then records a requirements-checked plan for automatic Strategy paper trading. It does not implement or enable the bot. See [the implementation plan](../docs/decision-bot-plan.md).
+
 Prompt 85 authorizes switching to main, merging the published codex/decision-api feature branch and pushing main to GitHub.
 
 Prompt 84 approves committing and pushing the reviewed SMA indicator grid and its tests/docs/evidence to the current codex/decision-api branch.

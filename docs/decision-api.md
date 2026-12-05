@@ -2,13 +2,15 @@
 
 Feature 1 is advisory. It cannot create orders or fills. A valid model assessment and execution permission are separate facts.
 
+The separately started [Strategy paper bot](paper-bot.md) now reuses these assessments for automatic simulated execution. Ordinary `/api/decisions`, Ask about chart and Chat remain advisory. Only a current owner-bound bot cycle can invoke the new atomic Strategy finalizer; the compatibility eligibility field does not grant permission.
+
 Workspace location: open **Indicators** (chart-line icon), then **Decision analysis**. Indicator setup, SMA strategy and Backtesting are adjacent tabs. The existing saved-decision voice controls are under **Chat**.
 
 ## Account and evidence
 
 The first explicit chart-assessment request (or POST `/api/strategy-account`) creates a backend-owned **Strategy paper account**, initially $100,000 and flat. GET `/api/strategy-account` does not create it. All tabs share this account. It persists through reload/restart, unlike the separate private manual page account. No manual balance, holding, transaction or average-entry line is sent to the provider. Archived account/automation rows and backtest accounts remain separate.
 
-The Strategy account currently has fixed limits of 100 entry shares and 1,000 position shares, no margin/shorting and no pending orders because execution is disabled. POST `/api/strategy-account/reset` requires `request_id` and `expected_version`; it resets only that account, increments its version and retains old assessment evidence. Reusing the reset ID returns the original response; conflicting/stale versions return 409.
+The Strategy account has fixed limits of 100 entry shares and 1,000 position shares, no margin/shorting and no pending-order queue. Bot fills are immediate after checks; ordinary assessments cannot execute. POST `/api/strategy-account/reset` requires `request_id` and `expected_version`; it stops the bot, resets only that account and its realized P&L, increments its version and retains old evidence. Reusing the reset ID returns the original response; conflicting/stale versions return 409.
 
 POST `/api/decision-snapshots` accepts `symbol`, `timeframe`, `cutoff`, up to 200 six-field completed candles, optional selected `fast_id`/`slow_id`, `quantity` (default 1) and `data_mode` (`live` or `replay`). AAPL is the currently supported instrument. The server verifies prices/completion against bounded stored history, calculates SMA warm-up with the shared engine, freezes actual Strategy account state/version and records source/receipt/session/completion/revision-cursor context. If no pair was applied, the existing shortest/longest saved-SMA selection is recorded explicitly. Missing/insufficient evidence cannot approve an action.
 
@@ -37,6 +39,8 @@ The request ID is bound to the snapshot and PNG hash. Repeating a completed iden
 Schema 6 adds Strategy account/position/reset-event and decision-request tables through the central migration pipeline. The decision record and completed request response commit together. Existing snapshot/decision IDs and images remain valid historical records. Legacy hypothetical-reference snapshots must be recaptured before new assessment.
 
 ## Verification
+
+Schema 7 adds Strategy bot cycle/outcome and realized-performance tables. A bot result saves its actual `execution` outcome and before/after account alongside the decision/request result in one transaction. Preflight source failures instead save a no-model skipped cycle. A fill's own version change invalidates future reuse of its snapshot; the persisted fill remains historical fact. The latest cycle list is separate from current assessment validity. See [bot workflow and checks](paper-bot.md).
 
 `python -B -m backend.check_decision_api` exercises constructed account/market/model fixtures through FastAPI using a separate temporary database. `node scripts/smoke-test.mjs` starts/stops isolated services and real Chrome, including visible explanations, private-account isolation, Strategy reset invalidation and saved request/account recovery after restart. `node scripts/check-project.mjs` includes the new API contract group. See verification.md for observed passes, failures and live-provider limits; these commands are not a claim of live Yahoo streaming or future trading performance.
 

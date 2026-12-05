@@ -169,7 +169,7 @@ class DecisionApiChecks(unittest.TestCase):
             c.execute("INSERT OR IGNORE INTO student_work VALUES (42,'preserve')")
         prepare_database(self.path/'market.sqlite3')
         with closing(self.main.decision_store.strategy_accounts.connect()) as c:
-            self.assertEqual(c.execute('SELECT MAX(version) FROM schema_migrations').fetchone()[0],6)
+            self.assertEqual(c.execute('SELECT MAX(version) FROM schema_migrations').fetchone()[0],7)
             self.assertEqual(c.execute('SELECT value FROM student_work WHERE id=42').fetchone()[0],'preserve')
             self.assertEqual(c.execute('SELECT count(*) FROM decision_records WHERE decision_id=?',(result['decision_id'],)).fetchone()[0],1)
         self.assertEqual(self.client.get('/api/strategy-account').json()['account_id'],account['account_id'])

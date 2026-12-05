@@ -8,6 +8,8 @@ Workspace menus start closed after refresh. Open the Indicators icon and its Ind
 
 The preview shows the selected candle's Python crossover and an account-action suggestion using **current private page cash/holdings**, even when inspecting an old candle. It creates no trade and is not a historical account reconstruction. Manual Buy/Sell requires the user's action; Replay is read only. To evaluate historical trading, open Backtesting, use the loaded chart range or enter a stored range, review settings/mode and run explicitly.
 
+For automatic current-data trading, explicitly Start the [paper bot](paper-bot.md) in Decision analysis after applying a pair/quantity. It uses the separate persistent Strategy account and the same SMA/analyst/reviewer/Python checks, then immediate fresh last-price fills through shared accounting. Its result panel shows the actual action/skip and account/P&L. The manual-account preview and historical backtest execution conventions remain separate.
+
 The backtest draft starts with $1,000; an API request omitting starting_cash defaults to $10,000. Each run starts flat and never touches the manual page account or archived SQL account. Chart changes do not rewrite a selected saved result. Inspect cash, holdings, average cost, realized/unrealized/total P&L, equity, return, fills, pending/rejections, curve and paginated decision/order/equity records. Reopen saved results after reload/restart or rerun their frozen inputs. Retry an unchanged request with the same request ID after a lost response; a different payload requires a new ID.
 
 ## SMA and crossover definition

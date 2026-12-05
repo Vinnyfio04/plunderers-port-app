@@ -1,5 +1,31 @@
 # Plunderer's Port — current handoff
 
+## December 5 — reviewed publication authorized (prompt 91)
+
+The student explicitly approves committing/pushing codex/decision-api-bot and merging/pushing main. This supersedes earlier no-commit/no-push restrictions for the reviewed work. Fetch confirms local/remote main and the feature base at f331cb4 with no remote divergence. All 13 core/build groups PASS again in check-1796448451225-38716. The complete final browser SmokeTest and actual running-app checks already passed on this application source (prompt 90); focused strategy/chat/comparison passed in prompt 89. No dependency install or source change was needed for publication. See the verification log and Git/completion report for final published heads.
+
+## December 5 — chart market status and details (prompt 90)
+
+History freshness, regular-session/next-open details and saved-candle loading notices now appear in Market details → Feed status. Beside AAPL Chart, the existing backend exchange status renders red Market Closed or green Market Open. Unknown status/Replay do not imply an open or closed live session. Main-chart errors and empty-chart feedback remain available. Only frontend presentation/browser checks/docs changed; prior student work is preserved.
+
+Production build, focused layout/mobile/status-color checks, actual read-only running-app checks and full canonical `node scripts/smoke-test.mjs` PASS. Full regression retains backtest, private paper account, Replay, Decision API, stream/reconnect, twenty SMA presets, native SQLite and automated-paper-bot guards. Constructed stream visible p95 144ms. New fixture evidence: docs/evidence/market-notices-1796447366598; actual cached-history evidence: docs/evidence/running-chart-1796447231406. No fresh Yahoo/live-model claim. No commit or push.
+
+## December 4 — compact Workspace information controls (prompt 89)
+
+Current frontend work on codex/decision-api-bot adds shared FeatureHelp.js and moves static descriptions into small info buttons throughout setup/strategy/assessment/bot/backtests/manual trading/candle/feed/chat/voice. In-flow information supports click/Enter, Escape-first dismissal/focus return and outside dismissal. Controls are grouped to fit desktop/mobile. Dynamic readiness/errors, market/account values and factual decision results remain visible; backend/data/trading contracts are unchanged. Existing bot/restart work is preserved and remains uncommitted.
+
+Build, focused Workspace/help/keyboard/mobile/draft-preservation checks and actual read-only running-app checks PASS. All four browser groups PASS in check-1796446098944-37396, including the complete canonical SmokeTest and focused strategy/chat/comparison. The new info checks cover ten sections, pointer/Enter/Escape/outside dismissal, in-flow sizing, desktop/mobile, preserved drafts/chart and zero model/trade actions. Earlier test-setup/obsolete-selector failures and corrections are retained in verification.md. Actual evidence: docs/evidence/running-chart-1796446047109, including clean/open Decision analysis. Existing normal backend/frontend remain running; no production assessment, account operation or provider call was made. No commit or push is authorized.
+
+## December 4 — normal services restarted (prompt 88)
+
+The student requested restarting the frontend/backend. Current normal services are backend PID 10508 on 127.0.0.1:8000 (one Uvicorn worker, production market.db and backend collector) and Vite PID 22864 on 127.0.0.1:5173. Private configuration was loaded without printing values. Schema 7 startup, direct/proxied health, frontend HTTP 200 and bot stopped status passed. The ignored consistent pre-restart backup passed integrity; all existing account/decision/snapshot IDs were preserved. Actual read-only Chrome/SQLite chart checks passed, including interval switching, reload, pixels/values and local socket, without account or model operations. Evidence: docs/evidence/running-chart-1796441873513. These PIDs supersede older service entries below. All code remains uncommitted; the bot requires explicit Start.
+
+## December 4 — Strategy paper bot implementation (prompt 87)
+
+Current branch is `codex/decision-api-bot`, based on main f331cb4. Student authorizes implementing prompt 86's plan with sequential checks and AutoLoop, without commit/push. Existing plan/prompt records are preserved. The implementation adds migration 7, persistent Strategy cycle/performance audit, single owner session, existing PNG/analyst/reviewer/Python reuse, fresh-source immediate fills through shared accounting and Start/Stop/results in Decision analysis. Manual paper trading, ordinary assessments/chat, Replay, backtests and archive write retirement remain separate. Restart never resumes the bot. See [paper bot guide](../docs/paper-bot.md).
+
+All 17 core/build/browser groups PASS on the final application source in check-1796432923305-6536, including the canonical complete SmokeTest, four accounting/session cases, 21 bot/API cases and focused strategy/chat/comparison browser groups. The deterministic bot check proves the delayed-status ownership fix, buy/close/wait/provider and stale-source skips, exact SQLite balances, duplicates, SMA200 readiness and restart/manual isolation. Evidence and the two earlier full-run failures/corrections are recorded in verification.md. Production services/database, recovery copy and credentials have not been changed; no real provider or live-source acceptance claim is made. Keep all changes uncommitted for student review and preserve all IDs.
+
 ## December 4 — feature integrated into main (prompt 85)
 
 The student explicitly requested switching to main, merging the feature branch and pushing main. Clean preflight/fetch confirmed main and origin/main at 02a2e61, with codex/decision-api and its remote at ec3266e. Main was an ancestor of the feature branch. `git switch main` and `git merge --ff-only codex/decision-api` passed without conflicts, integrating both reviewed feature commits e0db5cc and ec3266e. Current checkout is main; the feature branch is retained.

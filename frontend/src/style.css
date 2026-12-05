@@ -231,6 +231,10 @@ h1, h2, h3, h4, p { margin-top: 0; }
   letter-spacing: .08em;
 }
 .instrument-strip h1 { margin: 0; font-size: 1.05rem; font-weight: 760; letter-spacing: -.02em; }
+.instrument-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .75rem; }
+.market-session-label { font-size: .8rem; font-weight: 750; }
+.market-is-closed { color: #a02020; }
+.market-is-open { color: #176334; }
 .state-badge {
   display: inline-flex;
   align-items: center;
@@ -1050,6 +1054,48 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .workspace-panel input, .workspace-panel select, .workspace-panel textarea { max-width: 100%; }
 .workspace-panel .decision-preview { max-width: 100%; }
 .workspace-panel .detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+[data-testid="paper-bot"] { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--map-ink-soft); }
+.bot-cycle { margin: .75rem 0; padding: .75rem; border: 1px solid var(--map-ink-soft); border-radius: 4px; background: var(--map-paper-pale); overflow-wrap: anywhere; }
+.workspace-panel .bot-cycle p, .bot-cycle li { color: var(--map-ink); font-size: .875rem; line-height: 1.5; margin: .5rem 0; }
+.bot-cycle small { display: block; color: var(--map-ink-soft); font-size: .78rem; line-height: 1.45; }
+
+/* Explanations expand in place; controls and live results keep their space. */
+.feature-help { width: 100%; min-width: 0; }
+.feature-help-heading { display: flex; align-items: center; gap: .5rem; min-height: 40px; }
+.feature-help-heading > :first-child { flex: 1; min-width: 0; margin: 0; line-height: 1.3; }
+.feature-info-toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 40px; width: 40px; height: 40px; padding: 8px; border: 0; border-radius: 50%; background: transparent; color: var(--map-ink-soft); cursor: pointer; }
+.feature-info-toggle svg { width: 24px; height: 24px; }
+.feature-info-toggle:hover, .feature-info-toggle[aria-expanded="true"] { background: var(--map-paper-pale); color: var(--map-ink); }
+.feature-info-toggle:focus-visible { outline: 2px solid var(--map-ink); outline-offset: 2px; }
+.feature-help-content { margin: .4rem 0 .75rem; padding: .65rem .75rem; border: 1px solid var(--map-ink-soft); border-radius: 4px; background: var(--map-paper-pale); overflow-wrap: anywhere; }
+.workspace-panel .feature-help-content p, .workspace-panel .feature-help-content li { color: var(--map-ink); font-size: .875rem; line-height: 1.55; margin: .5rem 0; }
+.feature-help-content > :first-child { margin-top: 0; }
+.feature-help-content > :last-child { margin-bottom: 0; }
+.control-caption { color: var(--map-ink-soft); font-size: .78rem; margin: .3rem 0 .65rem; }
+.feature-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin: .5rem 0; }
+.feature-actions button { width: 100%; min-width: 0; min-height: 44px; margin: 0; white-space: normal; }
+.workspace-panel .decision-heading, .workspace-panel .backtest-heading { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; align-items: start; }
+.workspace-panel .decision-heading > button, .workspace-panel .backtest-heading > button { width: 100%; min-height: 44px; }
+.workspace-panel .strategy-form, .workspace-panel .backtest-form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.workspace-panel .strategy-form label:nth-child(3), .workspace-panel .strategy-form > button,
+.workspace-panel .backtest-form label:nth-child(3), .workspace-panel .backtest-form label:nth-child(4),
+.workspace-panel .backtest-form label:nth-child(5), .workspace-panel .backtest-form > button { grid-column: 1 / -1; }
+.workspace-panel .strategy-form label, .workspace-panel .backtest-form label { min-width: 0; }
+.workspace-panel .strategy-form input, .workspace-panel .strategy-form select,
+.workspace-panel .backtest-form input, .workspace-panel .backtest-form select { min-height: 42px; }
+.workspace-panel .strategy-account-summary { gap: .6rem; }
+.workspace-panel .strategy-account-summary input { width: 100%; max-width: none; }
+.workspace-panel .strategy-account-summary > button { min-height: 42px; }
+.workspace-panel .chat-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: center; }
+.workspace-panel .chat-heading > .feature-help { grid-column: 1 / -1; }
+.workspace-panel .chat-heading > .secondary-button { min-height: 42px; }
+.workspace-panel .inspector-heading { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+.workspace-panel .minute-picker select { width: 100%; min-width: 0; }
+.workspace-panel [data-feature-help="feed-status"] { width: auto; margin: .5rem .85rem 0; }
+
+@media (max-width: 850px) {
+  .feature-info-toggle { flex-basis: 44px; width: 44px; height: 44px; }
+}
 
 @media (max-width: 1100px) {
   .workspace-menu-button { gap: .4rem; font-size: .88rem; }

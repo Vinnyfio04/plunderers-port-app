@@ -36,6 +36,8 @@ from backend.backtest_store import SCHEMA as BACKTEST_SCHEMA
 SCHEMA += BACKTEST_SCHEMA
 from backend.decision_state import SCHEMA as DECISION_STATE_SCHEMA
 SCHEMA += DECISION_STATE_SCHEMA
+from backend.paper_bot import SCHEMA as BOT_SCHEMA
+SCHEMA += BOT_SCHEMA
 
 
 def epoch(value):
@@ -70,6 +72,7 @@ def initialize(c):
     _initialize_market(c)
     with c:
         c.execute('INSERT OR IGNORE INTO schema_migrations VALUES (6,?)', (datetime.now(timezone.utc).isoformat(),))
+        c.execute('INSERT OR IGNORE INTO schema_migrations VALUES (7,?)', (datetime.now(timezone.utc).isoformat(),))
 
 
 def _initialize_market(c):

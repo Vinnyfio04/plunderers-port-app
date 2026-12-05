@@ -1,0 +1,5 @@
+# Prompt 89 — Move Workspace descriptions into information buttons
+
+Student browser comment on aside#workspace-panel at http://127.0.0.1:5173/: “Go through each of these features and put all the description text in a little information button I can click to read what these buttons do. The text clutters everything. Make sure the buttons are displayed properly and in a way that makes the most sense so I can tell what they are. Do this for indicators (indicator setup, SMA strategy, Decision Analysis, Backtesting), Paper trading, Market details, and Chat.”
+
+Implement consistent accessible information disclosures beside feature headings, grouping static instructions and button explanations behind them. Preserve visible current status, errors, account values, decision explanations and results. Clarify and align control groups across desktop/mobile without changing backend/data/trading behavior. Preserve all earlier uncommitted work and verify real browser use, keyboard dismissal, layout and the canonical SmokeTest. Do not commit or push.

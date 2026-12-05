@@ -1,6 +1,7 @@
 import asyncio
 from datetime import datetime, timezone
 import os
+import json
 import time
 from pathlib import Path
 from typing import Any
@@ -50,6 +51,7 @@ from backend.backtesting import settings as backtest_settings, run_backtest, dig
 from backend.backtest_store import BacktestStore, RequestConflict, load_dataset
 from backend.decision_state import DecisionConflict
 from backend.decision_policy import digest, current_validity, evidence_explanation, execution_context, sma_setup, DecisionSetupRequired
+from backend.paper_bot import PaperBot, market_blockers, stamp as bot_stamp
 
 
 DATABASE_PATH = database_path()
@@ -74,7 +76,7 @@ async def serialize_mutations(request, call_next):
     if request.method in ('POST', 'PUT', 'PATCH', 'DELETE') and request.url.path.startswith(('/api/paper-orders', '/api/paper-automation', '/api/paper-fixture')):
         from fastapi.responses import JSONResponse
         return JSONResponse(status_code=410, content={'detail': 'The stored paper account is archived. Use the page-only manual account.'})
-    if request.method in ('POST','PUT','PATCH','DELETE') and request.url.path not in ('/api/decisions','/api/voice-sessions','/api/chat','/api/strategy-signals','/api/paper-session/trade') and not request.url.path.startswith('/api/backtests'):
+    if request.method in ('POST','PUT','PATCH','DELETE') and request.url.path not in ('/api/decisions','/api/strategy-bot/cycles','/api/voice-sessions','/api/chat','/api/strategy-signals','/api/paper-session/trade') and not request.url.path.startswith('/api/backtests'):
         return await writer.run(lambda:call_next(request))
     return await call_next(request)
 candle_hub = CandleHub(database_path=DATABASE_PATH)
@@ -91,6 +93,8 @@ decision_store = DecisionStore(
     ),
 )
 decision_store.recover_requests()
+paper_bot = PaperBot(decision_store.strategy_accounts)
+paper_bot.recover()
 LIVE_FEED_ENABLED = os.getenv("MARKET_LIVE_FEED", "1") == "1"
 PAPER_FIXTURE_ENABLED = os.getenv("MARKET_PAPER_FIXTURE", "0") == "1"
 
@@ -402,6 +406,10 @@ def create_decision_snapshot(payload: dict[str, Any] = Body(...)) -> dict[str, A
 
 @app.post("/api/decisions", status_code=201)
 def create_decision(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    return assess_decision(payload)
+
+
+def assess_decision(payload, bot_cycle=None):
     snapshot_id = str(payload.get("snapshot_id", "")).strip()
     request_id = payload.get('request_id', snapshot_id)
     claimed = False
@@ -447,6 +455,8 @@ def create_decision(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
         try:
             if not validity['valid']:
                 raise ValueError('Snapshot is outdated: '+', '.join(validity['reasons']))
+            if bot_cycle:
+                paper_bot.require(bot_cycle[1])
             if not snapshot['python_crossover']['available']:
                 raise ValueError('Comparable completed SMA history is unavailable; select a valid pair and recapture.')
             provider, base_url, api_key = provider_settings()
@@ -513,6 +523,15 @@ def create_decision(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
                            latency_ms=round((time.monotonic()-started)*1000),provider_calls=provider_calls,
                            analyst_usage=analyst_response.get('usage'),reviewer_usage=reviewer_response.get('usage')))
             final_check['assessment'] = assessment
+            finalize = None
+            if bot_cycle:
+                cycle, token = bot_cycle
+                bot_context = bot_market_context(snapshot['interval'])
+                bot_reasons = list(validity['reasons'])
+                if bot_context['latest_completed'] != snapshot['cutoff']:
+                    bot_reasons.append('historical_or_replay_cutoff')
+                finalize = lambda connection: paper_bot.finalize(connection,cycle,token,snapshot,assessment,
+                                                                 final_check,bot_context,bot_reasons)
             return decision_store.save_decision(
             snapshot=snapshot,
             image=image,
@@ -529,6 +548,7 @@ def create_decision(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
             analyst_error=analyst_error,
             reviewer_error=reviewer_error,
             request_id=request_id, assessment=assessment,
+            finalize=finalize,
             )
         return serial(save)
     except DecisionSetupRequired as error:
@@ -559,6 +579,129 @@ def refresh_decision_validity(result):
     return result
 
 
+def bot_market_context(timeframe):
+    """Bounded current quote tied to an actual stored source receipt."""
+    context = history_result(timeframe,limit=2)
+    context['latest_completed'] = max((s['timestamp'] for s in context['status']
+        if s['interval_ended'] and s.get('coverage_complete')), default=None)
+    context['feed_status'] = candle_hub.feed_status.get(HISTORY_SYMBOL,'unknown')
+    context['bot_fixture'] = bool(PAPER_FIXTURE_ENABLED and candle_hub.manual_test and DATABASE_PATH != DEFAULT_DATABASE
+                                  and os.getenv('MARKET_BOT_FIXTURE') == '1')
+    now = candle_hub._now() if context['bot_fixture'] else datetime.now(timezone.utc)
+    context['_bot_now'] = now
+    with decision_store._lock:
+        c = decision_store.connection
+        quote = c.execute('''SELECT close,minute_start,source FROM candles_1m
+            WHERE instrument_id=(SELECT instrument_id FROM instruments WHERE symbol=?)
+            ORDER BY minute_start DESC LIMIT 1''',(HISTORY_SYMBOL,)).fetchone()
+        receipt = c.execute('''SELECT o.price,o.source_time_utc,o.source_time_epoch_ms,o.raw_payload_json,
+            o.observation_id,r.receipt_id,r.backend_receipt_time_utc
+            FROM receipts r JOIN observations o USING(observation_id)
+            WHERE r.instrument_id=(SELECT instrument_id FROM instruments WHERE symbol=?)
+            ORDER BY r.receipt_id DESC LIMIT 1''',(HISTORY_SYMBOL,)).fetchone()
+    context['bot_quote'] = None
+    if quote and receipt and receipt['source_time_epoch_ms'] is not None:
+        same_minute = receipt['source_time_epoch_ms']//60000 == quote['minute_start']//60
+        payload = json.loads(receipt['raw_payload_json'])
+        context['data_kind'] = 'test' if payload.get('test_data') else 'recorded'
+        # A historical download or late old receipt is not a current executable mark.
+        if same_minute and quote['close'] == receipt['price']:
+            context['latest_source_time'] = receipt['source_time_utc']
+            context['bot_quote'] = dict(price=quote['close'], source=quote['source'],
+                price_time=datetime.fromtimestamp(quote['minute_start'],timezone.utc).isoformat(),
+                source_time=receipt['source_time_utc'], receipt_time=receipt['backend_receipt_time_utc'],
+                receipt_id=receipt['receipt_id'], observation_id=receipt['observation_id'])
+    return context
+
+
+@app.get('/api/strategy-bot')
+def strategy_bot_status():
+    return dict(**paper_bot.status(), cycles=paper_bot.recent())
+
+
+@app.post('/api/strategy-bot/start')
+def strategy_bot_start(payload: dict = Body(...)):
+    try:
+        snapshot = decision_store.get_snapshot(payload.get('snapshot_id',''))
+        context = bot_market_context(snapshot['interval'])
+        validity = refresh_decision_validity(dict(snapshot=snapshot))['current_validity']
+        reasons = market_blockers(context) + validity['reasons']
+        if snapshot['data_mode'] != 'live' or context['latest_completed'] != snapshot['cutoff']:
+            reasons.append('Select the latest completed Live candle.')
+        pair = snapshot['sma_pair']
+        sma_setup(snapshot['indicators'],snapshot['cutoff'],pair.get('fast_id'),pair.get('slow_id'))
+        if snapshot['quantity'] > snapshot['strategy_account']['max_order_shares']:
+            reasons.append('Entry quantity exceeds the Strategy account limit.')
+        if reasons:
+            raise ValueError('Cannot start paper bot: '+', '.join(reasons))
+        settings = dict(symbol=snapshot['symbol'],timeframe=snapshot['interval'],fast_id=pair['fast_id'],
+                        slow_id=pair['slow_id'],quantity=snapshot['quantity'])
+        return paper_bot.start(settings,snapshot['cutoff'])
+    except DecisionConflict as error:
+        raise HTTPException(status_code=409,detail=str(error)) from error
+    except (ValueError, KeyError,TypeError) as error:
+        raise HTTPException(status_code=422,detail=str(error)) from error
+
+
+@app.post('/api/strategy-bot/heartbeat')
+def strategy_bot_heartbeat(payload: dict = Body(...)):
+    try:
+        return paper_bot.heartbeat(payload.get('session_id'))
+    except DecisionConflict as error:
+        raise HTTPException(status_code=409,detail=str(error)) from error
+
+
+@app.post('/api/strategy-bot/stop')
+def strategy_bot_stop():
+    return paper_bot.stop()
+
+
+@app.post('/api/strategy-bot/cycles',status_code=201)
+def strategy_bot_cycle(payload: dict = Body(...)):
+    cycle = None
+    fresh = False
+    try:
+        snapshot = decision_store.get_snapshot(payload.get('snapshot_id',''))
+        token = payload.get('session_id')
+        def reserve():
+            paper_bot.require(token)
+            context = bot_market_context(snapshot['interval'])
+            reasons = market_blockers(context)
+            if context['latest_completed'] != snapshot['cutoff']:
+                raise ValueError('Bot requires the latest completed Live candle.')
+            # Reject malformed PNG before reserving the durable paid-request key.
+            decode_png(payload.get('image_data_url'))
+            cycle,fresh = paper_bot.reserve(token,snapshot)
+            return cycle,fresh,context,reasons
+        cycle,fresh,context,preflight_reasons = asyncio.run_coroutine_threadsafe(writer.run(reserve),writer_loop).result()
+        if not fresh:
+            if cycle['state'] == 'complete':
+                try:
+                    return decision_store.request_status(cycle['request_id'])['response']
+                except KeyError:
+                    return dict(bot_cycle=cycle['cycle_id'],execution=json.loads(cycle['response_json']))
+            raise DecisionConflict('This candle cycle is '+cycle['state']+'; it will not be retried automatically.')
+        if preflight_reasons:
+            def skip_without_provider():
+                assessment=dict(assessment_passed=False,assessment_status='blocked',analyst_status='not_run',reviewer_status='not_run',
+                    explanation=dict(summary='Skipped before model requests: '+', '.join(preflight_reasons),evidence=[]))
+                with decision_store._lock,decision_store.connection:
+                    decision_store.connection.execute('BEGIN IMMEDIATE')
+                    paper_bot.finalize(decision_store.connection,cycle,token,snapshot,assessment,dict(action=None),context,preflight_reasons)
+                return assessment
+            return asyncio.run_coroutine_threadsafe(writer.run(skip_without_provider),writer_loop).result()
+        request = dict(payload,request_id=cycle['request_id'])
+        return assess_decision(request,(cycle,token))
+    except DecisionConflict as error:
+        raise HTTPException(status_code=409,detail=str(error)) from error
+    except (ValueError, KeyError,TypeError) as error:
+        raise HTTPException(status_code=422,detail=str(error)) from error
+    finally:
+        if cycle and fresh:
+            # No-op for a committed result. A crash/failed request cannot be replayed as a trade.
+            paper_bot.interrupt(cycle['cycle_id'])
+
+
 @app.get('/api/decision-requests/{request_id}')
 def decision_request_status(request_id: str):
     try:
@@ -583,6 +726,7 @@ def create_strategy_account():
 @app.post('/api/strategy-account/reset')
 def reset_strategy_account(payload: dict = Body(...)):
     try:
+        paper_bot.stop()
         return decision_store.strategy_accounts.reset(payload.get('request_id'),payload.get('expected_version'))
     except DecisionConflict as error:
         raise HTTPException(status_code=409,detail=str(error)) from error
@@ -797,6 +941,9 @@ def update_indicator(indicator_id: int, payload: dict[str, Any] = Body(...)) -> 
     try:
         current = indicator_store.get(indicator_id)
         indicator_store.update_settings(indicator_id, payload.get("settings"))
+        active = paper_bot.active()
+        if active and indicator_id in (active['settings']['fast_id'],active['settings']['slow_id']):
+            paper_bot.stop()
     except KeyError as error:
         raise HTTPException(status_code=404, detail="Indicator not found") from error
     except ValueError as error:
@@ -808,6 +955,9 @@ def update_indicator(indicator_id: int, payload: dict[str, Any] = Body(...)) -> 
 def delete_indicator(indicator_id: int):
     try:
         deleted = indicator_store.delete(indicator_id)
+        active = paper_bot.active()
+        if active and indicator_id in (active['settings']['fast_id'],active['settings']['slow_id']):
+            paper_bot.stop()
     except KeyError as error:
         raise HTTPException(status_code=404, detail='Indicator not found') from error
     return {'deleted_id': deleted.indicator_id, 'symbol': deleted.symbol, 'timeframe': deleted.timeframe}

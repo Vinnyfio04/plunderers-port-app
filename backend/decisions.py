@@ -470,6 +470,7 @@ class DecisionStore:
         reviewer_error: str | None = None,
         request_id: str | None = None,
         assessment: dict | None = None,
+        finalize=None,
     ) -> dict[str, Any]:
         decision_id = f"dec_{uuid4().hex}"
         image_path = self.bind_capture(snapshot['snapshot_id'],image)
@@ -485,6 +486,9 @@ class DecisionStore:
         }
         created_at = utc_now()
         with self._lock, self.connection:
+            if finalize:
+                self.connection.execute('BEGIN IMMEDIATE')
+                finalize(self.connection)
             self.connection.execute(
                 """
                 INSERT INTO decision_records (

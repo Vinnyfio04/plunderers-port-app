@@ -1,4 +1,4 @@
-"""Version-6 decision/account audit. No order submission or fill implementation."""
+"""Persistent Strategy account and assessment/reset audit."""
 from contextlib import closing
 from datetime import datetime, timezone
 import json
@@ -62,10 +62,12 @@ class StrategyAccounts:
                                       (row['account_id'], symbol)).fetchone()
         shares = position['quantity'] if position else 0
         basis = position['cost_basis_cents'] if position else 0
+        performance = connection.execute('SELECT realized_cents FROM strategy_performance WHERE account_id=?', (row['account_id'],)).fetchone()
         return dict(account_id=row['account_id'], version=row['version'], name='Strategy paper account',
                     symbol=symbol, cash_cents=row['cash_cents'], cash=row['cash_cents']/100,
                     buying_power_cents=row['cash_cents'], reserved_cash_cents=0,
                     shares=shares, cost_basis_cents=basis, average_cost=basis/(shares*100) if shares else None,
+                    realized_pnl_cents=performance['realized_cents'] if performance else 0,
                     order_count=0, pending_orders=[], max_order_shares=row['max_order_shares'],
                     max_position_shares=row['max_position_shares'], observed_at=now_text(),
                     state_updated_at=row['updated_at'], execution_enabled=False)
@@ -101,6 +103,7 @@ class StrategyAccounts:
             connection.execute('UPDATE strategy_accounts SET cash_cents=10000000, version=version+1, updated_at=? WHERE account_id=?',
                                (now_text(), current['account_id']))
             connection.execute('DELETE FROM strategy_positions WHERE account_id=?', (current['account_id'],))
+            connection.execute('DELETE FROM strategy_performance WHERE account_id=?', (current['account_id'],))
             result = self._snapshot(connection)
             connection.execute('INSERT INTO strategy_account_events VALUES (?,?,?,?,?,?)',
                                (request_id, current['account_id'], 'reset', expected_version, json.dumps(result), now_text()))

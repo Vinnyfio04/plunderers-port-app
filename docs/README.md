@@ -7,6 +7,7 @@ Reviewed November 29, 2026 against `paper-trading-refinement`, application commi
 - [Architecture and data flow](design-pipeline.md): source ownership, storage, chart, strategy, manual account, agent and backtest boundaries.
 - [SMA strategy and backtesting](strategy-workstation.md): definitions, execution assumptions, accounting and interpretation of results.
 - [Decision API](decision-api.md): actual separate Strategy account, frozen evidence, explanations, request recovery and advisory-only execution boundary.
+- [Automatic paper bot](paper-bot.md): explicit Start/Stop, completed-candle assessments, checked Strategy fills, saved outcomes/P&L and deterministic test instructions.
 - [Manual paper trading](paper-trading.md): $100,000 page account, transactions, average-entry line and refresh reset.
 - [Chart history ranges](history-windows.md): configured horizons, paging, cache, revisions and provenance.
 - [Part 4.1 acceptance](assignment_instructions.md): original supplied requirements and current evidence/gaps.

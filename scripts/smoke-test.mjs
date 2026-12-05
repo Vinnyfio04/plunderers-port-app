@@ -17,6 +17,9 @@ import { decisionApiChecks } from './decision-api-browser-checks.mjs'
 import { sqliteDecisionChecks } from './sqlite-decision-browser-checks.mjs'
 import { chartScaleChecks } from './chart-scale-browser-checks.mjs'
 import { runningChartChecks } from './running-chart-browser-checks.mjs'
+import { botChecks } from './bot-browser-checks.mjs'
+import { featureHelpChecks } from './feature-help-browser-checks.mjs'
+import { marketNoticeChecks } from './market-notice-browser-checks.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const evidenceRoot = process.env.SMOKE_EVIDENCE_DIR || path.join(root, 'docs', 'evidence')
@@ -28,6 +31,7 @@ const captures = path.join(runDir, 'captures')
 const chromeProfile = path.join(runDir, 'chrome-profile')
 const execFileAsync = promisify(execFile)
 const decisionsOnly = process.argv.includes('--decisions-only')
+const botOnly = process.argv.includes('--bot-only')
 const indicatorsOnly = process.argv.includes('--indicators-only')
 const sqliteDecisionsOnly = process.argv.includes('--sqlite-decisions-only')
 const recordedSqlite = process.argv.includes('--recorded-sqlite')
@@ -42,7 +46,7 @@ const chartOnly = process.argv.includes('--chart-only')
 const runningChart = process.argv.includes('--running-chart')
 const historyOnly = process.argv.includes('--history-only')
 const paperOnly = process.argv.includes('--paper-only')
-const focused = indicatorsOnly || runningChart || chartOnly || sqliteDecisionsOnly || historyOnly || paperOnly || decisionsOnly || intervalsOnly || chatOnly || chatComparisonOnly || strategyOnly || backtestsOnly || layoutOnly
+const focused = botOnly || indicatorsOnly || runningChart || chartOnly || sqliteDecisionsOnly || historyOnly || paperOnly || decisionsOnly || intervalsOnly || chatOnly || chatComparisonOnly || strategyOnly || backtestsOnly || layoutOnly
 const liveModel = (decisionsOnly || sqliteDecisionsOnly) && process.argv.includes('--live-model')
 const started = []
 // Preserve the fixture's declared arrival order under concurrent stress sends.
@@ -193,7 +197,7 @@ function startProvider() {
       const minute = snapshot.cutoff.slice(11, 16)
       const signal = snapshot.python_crossover.signal
       const held = snapshot.paper_position.shares > 0
-      const expected = sqliteDecisionsOnly
+      const expected = sqliteDecisionsOnly || botOnly
         ? [signal === 'upward' && !held ? 'buy' : signal === 'downward' && held ? 'close' : held ? 'hold' : 'wait', signal, 'accept']
         : actions[minute]
       assert.ok(expected, `known cutoff ${minute}`)
@@ -369,6 +373,7 @@ async function stopChild(record) {
 }
 
 async function cleanup() {
+  log('Cleaning up owned test services, browser and disposable files')
   fixtureAgent.destroy()
   if (pageCdp) pageCdp.close()
   if (browserCdp) {
@@ -388,6 +393,7 @@ async function cleanup() {
   } else {
     log(`Failure artifacts retained at ${runDir}`)
   }
+  log('Test cleanup complete')
 }
 
 async function openBrowser(frontendUrl,onEvent=null) {
@@ -449,7 +455,8 @@ async function main() {
     }
     await fs.writeFile(candlesFile,rows.join('\n')+'\n')
   }
-  if (sqliteDecisionsOnly || indicatorsOnly) log(await runPython(['-m','backend.decision_sqlite_fixture','--database',database,...(recordedSqlite ? ['--recorded'] : [])], recordedSqlite ? 60000 : 15000))
+  if (botOnly) log(await runPython(['-B','-m','backend.bot_fixture','--database',database]))
+  else if (sqliteDecisionsOnly || indicatorsOnly) log(await runPython(['-m','backend.decision_sqlite_fixture','--database',database,...(recordedSqlite ? ['--recorded'] : [])], recordedSqlite ? 60000 : 15000))
   else await runPython(['-m', 'backend.smoke_fixture', '--database', database, ...((paperOnly || !focused) ? ['--paper-ticker'] : [])])
   if (backtestsOnly || !focused) {
     await runPython(['-c', `from backend.check_backtests import fixture; from backend.yahoo_history import save_bars; from pathlib import Path; from datetime import timedelta; from backend.check_backtests import START; config,dataset=fixture(); bars=[{k:b[k] for k in ('timestamp','open','high','low','close','volume')} for b in dataset['bars']]; bars.extend(dict(timestamp=(START+timedelta(minutes=i)).isoformat().replace('+00:00','Z'),open=8,high=8,low=8,close=8,volume=100) for i in range(7,57)); save_bars(Path(${JSON.stringify(database)}),'BTST',bars,START+timedelta(days=1))`])
@@ -475,6 +482,7 @@ async function main() {
     Object.assign(backendEnv,{DECISION_PROVIDER:'openai',OPENAI_BASE_URL:'https://api.openai.com/v1',OPENAI_API_KEY:process.env.OPENAI_API_KEY})
   }
   if (sqliteDecisionsOnly || indicatorsOnly) Object.assign(backendEnv,{MARKET_CANDLE_FILE:'',MARKET_PAPER_FIXTURE:'0',MARKET_MANUAL_TEST_FEED:'1',MARKET_TEST_FEED:'0'})
+  if (botOnly) Object.assign(backendEnv,{MARKET_CANDLE_FILE:'',MARKET_PAPER_FIXTURE:'1',MARKET_MANUAL_TEST_FEED:'1',MARKET_TEST_FEED:'0',MARKET_BOT_FIXTURE:'1'})
   const launchBackend = () => start(findPython(), ['-m', 'uvicorn', 'backend.main:app', '--host', '127.0.0.1',
     '--port', String(backendPort)], backendEnv, 'FastAPI')
   let appBackend = launchBackend()
@@ -491,6 +499,10 @@ async function main() {
   await ready(frontendUrl, 'Vue/Vite')
 
   await openBrowser(frontendUrl)
+  if (botOnly) {
+    await botChecks({evaluate,fill,clickButton,waitFor,waitText,value,pageCdp,runPython,database,evidenceRoot,restartBackend,harness:providerHarness,log})
+    return
+  }
   if (chartOnly) {
     await chartScaleChecks({evaluate,pageCdp,clickButton,waitFor,evidenceRoot,log})
     return
@@ -511,6 +523,8 @@ async function main() {
   if (layoutOnly || !focused) {
     await workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButton, waitFor, waitText, value, state, evidenceRoot, log, exerciseIndicators: layoutOnly })
     await chartScaleChecks({evaluate,pageCdp,clickButton,waitFor,evidenceRoot,log})
+    await featureHelpChecks({evaluate,pageCdp,clickButton,waitFor,waitText,state,evidenceRoot,log,harness:providerHarness})
+    await marketNoticeChecks({evaluate,pageCdp,clickButton,waitFor,waitText,evidenceRoot,log})
     if (layoutOnly) { log('PASS focused Draft A workspace and indicator controls'); return }
   }
   if (backtestsOnly || !focused) {
@@ -591,7 +605,7 @@ async function main() {
   await continuousSessionChecks()
   // The new twenty-preset UI suite has its own bounded child. Retain the
   // existing SQLite Decision timeout rather than folding extra work into it.
-  for (const [option, timeout] of [['--indicators-only',180000],['--sqlite-decisions-only',120000]]) {
+  for (const [option, timeout] of [['--indicators-only',180000],['--sqlite-decisions-only',120000],['--bot-only',180000]]) {
     const result = await execFileAsync(process.execPath,[path.join(root,'scripts','smoke-test.mjs'),option],
       {cwd:root,env:{...process.env,OPENAI_API_KEY:''},timeout,maxBuffer:2_000_000,windowsHide:true})
     log(result.stdout.trim())

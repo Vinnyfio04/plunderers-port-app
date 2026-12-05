@@ -1,4 +1,5 @@
 import { computed, h, ref, watch } from 'vue'
+import FeatureHelp from './FeatureHelp.js'
 
 const money = (value) => value == null ? 'Unavailable' : `${value < 0 ? '-' : ''}$${Math.abs(value).toFixed(2)}`
 const utc = (value) => value ? value.replace('T', ' ').replace(/(?:\.000)?Z$/, ' UTC') : '—'
@@ -166,8 +167,12 @@ export default {
       !props.embedded ? h('summary', [h('span', 'Backtesting'), h('small', 'Isolated SMA simulation')]) : null,
       opened.value ? h('div', { class: 'backtest-body' }, [
         h('div', { class: 'backtest-heading' }, [
-          h('div', [h('p', { class: 'eyebrow' }, 'STRATEGY LAB'), h('h2', 'Measure a saved-history strategy'),
-            h('p', 'Each run starts flat in a separate simulated account. It cannot submit paper or brokerage orders.')]),
+          h(FeatureHelp, { helpId: 'backtesting', title: 'Backtesting' }, () => [
+            h('p', 'Each run starts flat in a separate simulated account using locally saved data. It cannot submit paper or brokerage orders. Use loaded chart range copies the loaded UTC range (including bars outside the zoom) and the applied SMA settings; review the form, then Run backtest.'),
+            h('p', 'Start is included and End is excluded; a closing decision can occur at End. Fast must be shorter than Slow. Empty/oversized ranges return an error; the limit is 10,000 trading bars.'),
+            h('p', 'Historical bars use saved versions at a fixed data vintage and modeled candle-boundary availability. Recorded availability requires original 1m revisions and receipt times; a later download alone cannot recreate what was known then.'),
+            h('p', 'Open a Saved run to view its frozen result. Draft edits do not change it. Refresh saved runs reloads the list; Newer/Older runs change pages. Rerun saved dataset uses the original frozen inputs and compares hashes, without touching the manual or Strategy account.'),
+          ]),
           h('button', { class: 'secondary-button', type: 'button', disabled: busy.value || !props.chartContext.start,
             onClick: context }, 'Use loaded chart range'),
         ]),
@@ -182,10 +187,6 @@ export default {
           input('Starting cash ($)', 'starting_cash', { type: 'number', min: .01, max: 1000000000000, step: .01 }),
           h('button', { class: 'replay-button', type: 'submit', disabled: busy.value, 'data-testid': 'backtest-run' }, busy.value ? 'Working…' : 'Run backtest'),
         ]),
-        h('p', { class: 'backtest-note' }, 'UTC range includes bar starts from Start up to, excluding, End. A closing decision may occur at End. Only locally saved data is used; empty or oversized ranges return an error. Fast SMA must be shorter than Slow SMA. Maximum 10,000 trading bars.'),
-        h('p', { class: 'backtest-note' }, draft.value.data_mode === 'recorded'
-          ? 'Recorded availability requires saved 1m revisions and receipt times from that period. A later download alone cannot recreate them.'
-          : 'Historical bars use the latest saved versions at the run’s data vintage. They assume open/close availability at candle boundaries and cannot reconstruct original revision knowledge.'),
         error.value ? h('p', { class: 'error', role: 'alert', 'data-testid': 'backtest-error' }, `${error.value}${result.value ? ' The earlier result below is unchanged.' : ''}`) : null,
         notice.value ? h('p', { class: 'backtest-notice', role: 'status', 'data-testid': 'backtest-notice' }, notice.value) : null,
         h('section', { class: 'backtest-saved', 'aria-label': 'Saved backtests' }, [
@@ -222,7 +223,11 @@ export default {
             metric('Realized P&L', money(result.value.summary.realized), 'realized'), metric('Unrealized P&L', money(result.value.summary.unrealized), 'unrealized'),
           ]),
           h('p', { 'data-testid': 'backtest-counts' }, `${result.value.summary.fills} fills · ${result.value.summary.pending} pending · ${result.value.summary.rejected} rejected · ${result.value.summary.trading_bars} trading bars · ${result.value.summary.warmup_bars} warm-up bars · Entry size: ${result.value.settings.quantity}`),
-          h('figure', { class: 'backtest-equity' }, [h('figcaption', 'Account equity · cash + marked position value (USD)'),
+          h('figure', { class: 'backtest-equity' }, [h('figcaption', [
+            h(FeatureHelp, { helpId: 'backtest-equity', title: 'Account equity · USD', level: 'h3' }, () => [
+              h('p', 'Equity is cash plus marked position value. The dashed line is starting cash. Values follow saved close marks and fills; gaps mean unavailable valuation. The equity audit preserves every event. Open positions are not forcibly liquidated at the end.'),
+            ]),
+          ]),
             h('svg', { viewBox: '0 0 920 270', role: 'img', 'aria-label': `Backtest equity curve, starting ${money(result.value.summary.initial_cash)}, ending ${money(result.value.summary.equity)}`,
               'data-testid': 'backtest-equity-chart' }, [
               h('line', { x1: 80, x2: 880, y1: plot.value.baseline, y2: plot.value.baseline, stroke: '#9ca6b5', 'stroke-dasharray': '4 4' }),
@@ -233,7 +238,6 @@ export default {
               h('text', { x: 880, y: 250, 'text-anchor': 'end' }, utc(result.value.settings.end)),
             ]),
             h('p', { class: 'backtest-mobile-axis' }, `Scale: ${money(plot.value.low)}–${money(plot.value.high)}. ${utc(result.value.settings.start)} → ${utc(result.value.settings.end)}`),
-            h('p', 'Dashed line: starting cash. Values follow saved close marks and fills; gaps mean unavailable valuation. The full equity audit below preserves every event. Open positions are not liquidated at the end.'),
           ]),
           table('orders', 'Orders and fills', ['ID / side / status', 'Shares', 'Submitted UTC', 'Filled UTC', 'Fill price / source', 'Rejection'], result.value.orders,
             (row) => [`${row.order_id} · ${row.action} · ${row.status}`, String(row.quantity ?? '—'), utc(row.submitted_at), utc(row.fill?.execution_time),
@@ -244,11 +248,12 @@ export default {
           table('equity', 'Equity audit', ['Time UTC / event', 'Cash', 'Shares / mark', 'Equity', 'Realized', 'Unrealized'], result.value.equity,
             (row) => [`${utc(row.timestamp)} · ${row.event_id}`, money(row.cash), `${row.shares} / ${money(row.mark_price)}`, money(row.equity), money(row.realized), money(row.unrealized)]),
           h('section', { class: 'backtest-assumptions', 'aria-label': 'Backtest assumptions and limits' }, [
-            h('h3', 'What this result establishes'),
-            h('p', 'This is the outcome of the specified rules on the saved dataset under the assumptions below. It is not evidence of future profitability or a calibrated probability of success.'),
-            h('p', 'Upward crossover while flat submits the configured size; downward crossover while long closes all shares. Other ready decisions hold or wait. Warm-up/unfinished evidence cannot authorize orders. Only one order may be pending. Historical fills use a subsequent open; recorded fills use a later eligible receipt. Fill-time cash/share gates can reject an order.'),
-            h('ul', result.value.limitations.map((item) => h('li', item))),
-            h('p', `Accounting: ${result.value.final_state.assumptions.cost_basis}; money rounded ${result.value.final_state.assumptions.money_rounding}. Fees $0, added slippage $0. Gaps at the next open can change the execution price.`),
+            h(FeatureHelp, { helpId: 'backtest-assumptions', title: 'Assumptions and limits', level: 'h3' }, () => [
+              h('p', 'This is the outcome of the specified rules on the saved dataset. It is not evidence of future profitability or a calibrated probability of success.'),
+              h('p', 'Upward crossover while flat submits the configured size; downward crossover while long closes all shares. Other ready decisions hold or wait. Warm-up/unfinished evidence cannot authorize orders. Only one order may be pending. Historical fills use a subsequent open; recorded fills use a later eligible receipt. Fill-time cash/share checks can reject an order.'),
+              h('ul', result.value.limitations.map((item) => h('li', item))),
+              h('p', `Accounting: ${result.value.final_state.assumptions.cost_basis}; money rounded ${result.value.final_state.assumptions.money_rounding}. Fees $0, added slippage $0. Gaps at the next open can change the execution price.`),
+            ]),
             h('p', { 'data-testid': 'backtest-vintage' }, `Data vintage: ${utc(result.value.settings.frozen_at)} · Engine: ${result.value.engine_version}`),
             provenance.value ? h('div', { 'data-testid': 'backtest-provenance' }, [
               h('p', `Source: ${provenance.value.sources}. ${provenance.value.source ?? ''}`),

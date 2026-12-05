@@ -6,7 +6,7 @@ Reviewed November 29, 2026 against published application commit `a7e31e4`. [READ
 
 Vue/Vite serves the workstation and proxies HTTP/WebSocket requests to FastAPI. `backend/main.py` composes one `CandleHub`, shared stores, a serialized `WriteCoordinator`, Replay engine, assessment pipeline and backtest service. One Uvicorn worker owns the central database lock and backend-lifetime collector. Browser tabs subscribe; closing the last tab does not stop collection. Blocking provider waits and backtest CPU/dataset work run outside the short market-write transaction.
 
-The production path comes from `backend/database.py`: `backend/data/market.db`, or an explicit `MARKET_DATABASE` override for fixtures. Startup performs additive migrations through version 6, checks integrity/foreign keys, recovers unprocessed receipts and refuses incompatible/newer or conflicting stores. A missing new store can be populated with SQLite's backup API from the retained legacy recovery copy. Do not delete, merge arbitrarily or regenerate account/decision identities. WAL, foreign keys and short bounded writes are retained. There is no production multi-worker or distributed-account design.
+The production path comes from `backend/database.py`: `backend/data/market.db`, or an explicit `MARKET_DATABASE` override for fixtures. Startup performs additive migrations through version 7, checks integrity/foreign keys, recovers unprocessed receipts and refuses incompatible/newer or conflicting stores. A missing new store can be populated with SQLite's backup API from the retained legacy recovery copy. Do not delete, merge arbitrarily or regenerate account/decision identities. WAL, foreign keys and short bounded writes are retained. There is no production multi-worker or distributed-account design.
 
 ## Market ingestion and audit
 
@@ -32,6 +32,7 @@ The startup view requests 500 bars. Background local-only serial prefetch warms 
 - Native intervals: `daily_candles`, `daily_revisions`, `daily_history_fetches`, `interval_candles`, `interval_revisions`, `interval_history_fetches`.
 - Indicator configuration: `indicator_instances`, unique by symbol/timeframe/case-folded name. Calculated line values are derived, not a separate permanent indicator ledger.
 - Assessment records: `decision_snapshots` and `decision_records` hold frozen evidence, IDs, questions, analyst/reviewer outputs, review facts and capture references. PNGs are in an ignored capture directory.
+- Strategy bot: `strategy_bot_cycles` reserves one account/symbol/timeframe/cutoff and saves its outcome; `strategy_performance` retains realized P&L. Shared Strategy account/position tables hold actual state. Active owner/session settings remain process-local and stopped after restart.
 - Archived paper tables: accounts, positions, market events, orders, fills, P&L and automation settings/events retain historical IDs. They are not the new manual account and are not driven by the collector or Replay.
 - Backtests: `backtest_datasets`, `backtest_runs`, `backtest_orders`, `backtest_decisions`, `backtest_equity` persist immutable run-scoped data. They do not reference the manual/archived paper account.
 
@@ -71,6 +72,10 @@ A message/capture freezes symbol, interval, cutoff, at most 200 completed candle
 
 Chat generation, snapshot/candle/indicator versions and context checks prevent stale replies updating a different chart. Decision Analysis/captured preview/choice/probability come from the same accepted assessment tool result. Saved-record voice is separate: `voice.py` reads an existing decision and exchanges WebRTC SDP through the backend; it has no private page-account state or trade tool. The hardware demonstration remains pending.
 
+## Automated Strategy paper trading
+
+The [paper bot](paper-bot.md) is a separate current-data path. `paper_bot.py` handles one expiring owner session and immediate shared-accounting fills. Vue reuses its existing frozen PNG capture for new completed candles; new bot routes share assessment orchestration with advisory callers but alone supply trusted execution context. Provider waits remain outside the writer. Finalization rechecks receipt/quote provenance, source age, market, cutoff, evidence/account versions and active session, then commits decision/request, outcome and account together on one connection. Stop/reset are serialized against finalization. Duplicate/interrupted cycles are never replayed. No archived account writes or headless rendering service are restored.
+
 ## Isolated backtesting
 
 `backtest_store.load_dataset` uses one read-only SQLite snapshot and indexed bounded history queries. It freezes source/availability metadata and warm-up before CPU work; no Yahoo/model request is made. `backtesting.run_backtest` drives a new `SimulationAccount` with chronological events and shared SMA/accounting. Historical bars fill at a later bar open; recorded 1m mode fills at a later eligible delivered receipt. Contributing events cannot fill their own signal; no future close/high/low authorizes an earlier fill. End-of-run liquidation is not invented.
@@ -79,6 +84,6 @@ A completed dataset/result/audit is saved atomically through the writer. Request
 
 ## Verification and remaining evidence
 
-The historical published application commit passed [hosted run 44980418264](https://github.com/Vinnyfio04/plunderers-port-app/actions/runs/44980418264), including the complete check and artifact upload. [check-project.mjs](../scripts/check-project.mjs) runs 15 core/build/browser groups with existing packages and disposable fixtures. Browser checks compare UI/API/SQLite, failed operations, stale results, reload/restart, deletion, Workspace navigation/state preservation and manual account privacy. Current local observations are recorded separately in verification.md.
+The historical published application commit passed [hosted run 44980418264](https://github.com/Vinnyfio04/plunderers-port-app/actions/runs/44980418264), including the complete check and artifact upload. [check-project.mjs](../scripts/check-project.mjs) now runs 17 core/build/browser groups with existing packages and disposable fixtures. Browser checks compare UI/API/SQLite, automatic bot outcomes, failed operations, stale results, reload/restart, deletion, Workspace navigation/state preservation and manual account privacy. Current local observations are recorded separately in verification.md.
 
 Hosted/local fixture success establishes tested behavior, not a regular-session Yahoo source chain, executable broker prices, future returns or working voice hardware. Preserve [Part 4.1 acceptance gaps](assignment_instructions.md). Credentials stay backend-only and no live brokerage execution is implemented.

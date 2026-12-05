@@ -3,6 +3,7 @@ import { evaluateSmaStrategy } from './smaStrategy.js'
 import { createCandleChart } from './chartAdapter.js'
 import { createHistoryCache, INITIAL_HISTORY_BARS } from './historyCache.js'
 import BacktestPanel from './BacktestPanel.js'
+import FeatureHelp from './FeatureHelp.js'
 import { newPaperSession, selectedAccount } from './paperSession.js'
 import { decisionReadiness, decisionErrorMessage } from './decisionReadiness.js'
 import { WORKSPACE_MENUS, INDICATOR_TABS, DETAIL_TABS, workspaceIcon } from './workspaceNavigation.js'
@@ -70,6 +71,14 @@ function formatMoney(value) {
   const amount = Number(value)
   return amount < 0 ? `-$${Math.abs(amount).toFixed(2)}` : `$${amount.toFixed(2)}`
 }
+
+const botReason = reason => ({ upstream_not_live: 'The upstream feed is not live.', market_not_open: 'The market is closed.',
+  verified_quote_unavailable: 'No current quote matches a recorded source receipt.', source_time_stale_or_future: 'The source price is stale or future-dated.',
+  receipt_time_stale_or_future: 'The source receipt is stale or future-dated.', assessment_not_approved: 'The assessment did not pass all checks.',
+  bot_stopped_or_expired: 'The bot stopped or its session expired.', strategy_account_changed: 'The Strategy account changed during assessment.',
+  assessment_expired: 'The assessment expired.', market_or_indicator_evidence_changed: 'The candle or indicator evidence changed.',
+  historical_or_replay_cutoff: 'This is no longer the latest completed Live candle.', constructed_feed: 'Constructed data cannot authorize this fill.',
+  quote_session_mismatch: 'The quote belongs to another trading day.' }[reason] ?? reason)
 
 createApp({
   setup() {
@@ -158,6 +167,47 @@ createApp({
     const strategyAccount = ref(null)
     const strategyAccountBusy = ref(false)
     const pendingDecision = ref(null)
+    const botStatus = ref({ running: false, cycles: [] })
+    const botToken = ref(null)
+    const botBusy = ref(false)
+    const botNotice = ref('')
+    let botCutoff = null
+    let botPollBusy = false
+    let botGeneration = 0
+    const botRequest = async (path, payload = {}) => {
+      const response = await fetch(`/api/strategy-bot${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload), signal: AbortSignal.timeout(path === '/cycles' ? 75000 : 15000) })
+      const result = await response.json()
+      if (!response.ok) throw new Error(decisionErrorMessage(result, 'Paper bot request failed.'))
+      return result
+    }
+    const refreshBot = async () => {
+      const generation = botGeneration
+      const response = await fetch('/api/strategy-bot', { signal: AbortSignal.timeout(10000) })
+      if (!response.ok) throw new Error('Paper bot status unavailable.')
+      const status = await response.json()
+      if (generation !== botGeneration) return
+      botStatus.value = status
+      if (!status.running && botToken.value) {
+        botGeneration += 1
+        botToken.value = null
+        botNotice.value = 'Stopped. The session ended; Start explicitly again.'
+      }
+    }
+    const stopBot = async () => {
+      botGeneration += 1
+      botToken.value = null
+      botNotice.value = 'Pending assessments cannot fill.'
+      try { await botRequest('/stop'); botGeneration += 1; await refreshBot() }
+      catch (failure) { botNotice.value = `${failure.message} The session expires if its heartbeat stops.` }
+    }
+    const leaveBotPage = () => {
+      if (botToken.value) {
+        botGeneration += 1
+        botToken.value = null
+        fetch('/api/strategy-bot/stop', { method: 'POST', keepalive: true }).catch(() => {})
+      }
+    }
     const refreshStrategyAccount = async () => {
       const response = await fetch('/api/strategy-account')
       if (!response.ok) throw new Error('Strategy account could not be loaded.')
@@ -478,6 +528,71 @@ createApp({
     }
 
     const askAboutChart = () => analyzeCandle(selectedCandle.value)
+
+    const latestBotCandle = () => candles.value.filter(candle => {
+      const flags = candleStatusByTime.value[candle.timestamp]
+      return flags?.interval_ended && flags?.coverage_complete
+    }).at(-1)
+    const startBot = async () => {
+      botGeneration += 1
+      botBusy.value = true
+      try {
+        if (mode.value !== 'live' || strategyConfig.value?.context !== strategyContext()) {
+          throw new Error('Apply a fast/slow SMA strategy on the current Live chart before starting.')
+        }
+        const { snapshot } = await captureChartContext(latestBotCandle())
+        const started = await botRequest('/start', { snapshot_id: snapshot.snapshot_id })
+        botGeneration += 1
+        botToken.value = started.session_id
+        botCutoff = snapshot.cutoff
+        botStatus.value = { ...started, cycles: botStatus.value.cycles }
+        botNotice.value = 'Waiting for the next completed candle.'
+      } catch (failure) { botNotice.value = failure.message }
+      finally { botBusy.value = false }
+    }
+    const runBotCycle = async () => {
+      const token = botToken.value
+      if (!token || botBusy.value || decisionLoading.value || chatLoading.value || chartContextLoading.value) return
+      const latest = latestBotCandle()
+      if (!latest || latest.timestamp === botCutoff) return
+      if (backendSocketStatus.value !== 'connected') return
+      botCutoff = latest.timestamp
+      botBusy.value = true
+      try {
+        const capture = await captureChartContext(latest)
+        if (botToken.value !== token) return
+        const result = await botRequest('/cycles', { session_id: token, snapshot_id: capture.snapshot.snapshot_id,
+          symbol: capture.frozenSymbol, timeframe: capture.frozenInterval, cutoff: capture.frozenCutoff,
+          image_data_url: capture.imageDataUrl })
+        botNotice.value = `${result.execution.status}: ${result.execution.action ?? 'no action'} · ${result.execution.blocking_reasons.join(', ') || 'Strategy checks complete.'}`
+        await refreshStrategyAccount()
+        await refreshBot()
+        loadSavedDecisions().catch(() => {})
+      } catch (failure) {
+        botNotice.value = `${failure.message} This cutoff is not automatically retried; check saved cycle status.`
+        refreshBot().catch(() => {})
+      } finally {
+        botBusy.value = false
+        // Coalesce arrivals while busy into the newest candle, without a backlog.
+        if (botToken.value && latestBotCandle()?.timestamp !== botCutoff) queueMicrotask(runBotCycle)
+      }
+    }
+    watch([candles, candleStatusByTime], () => { runBotCycle() })
+    watch([symbol, timeframe, mode, strategyConfig, indicators], () => {
+      const settings = botStatus.value.settings
+      if (!botToken.value || !settings) return
+      const config = strategyConfig.value
+      if (mode.value !== 'live' || symbol.value !== settings.symbol || timeframe.value !== settings.timeframe || !config ||
+          String(config.fastId) !== String(settings.fast_id) || String(config.slowId) !== String(settings.slow_id) ||
+          Number(config.quantity) !== settings.quantity ||
+          !indicators.value.some(i => i.indicator_id === settings.fast_id) || !indicators.value.some(i => i.indicator_id === settings.slow_id)) stopBot()
+    })
+    watch(backendSocketStatus, (next, previous) => {
+      if (botToken.value && next === 'connected' && previous !== 'connected') {
+        botCutoff = latestBotCandle()?.timestamp ?? botCutoff
+        botNotice.value = 'Reconnected. Waiting for a new completed candle; missed cutoffs are skipped.'
+      }
+    })
 
     const recoverDecision = async () => {
       if (!pendingDecision.value || decisionLoading.value) return
@@ -1285,9 +1400,11 @@ createApp({
     }
 
     onMounted(() => {
+      window.addEventListener('pagehide',leaveBotPage)
       loadDashboard('1m')
       loadWatchlist()
       refreshStrategyAccount().catch((failure) => { decisionError.value = failure.message })
+      refreshBot().catch((failure) => { botNotice.value = failure.message })
       loadSavedDecisions().catch((failure) => { voiceError.value = failure.message })
       ageTimer = window.setInterval(() => {
         if (decisionResult.value?.snapshot?.expires_at && Date.now() >= Date.parse(decisionResult.value.snapshot.expires_at)) {
@@ -1301,10 +1418,28 @@ createApp({
       quoteTimer = window.setInterval(() => {
         refreshPaperQuote()
         refreshStrategyAccount().catch(() => {})
+        if (!botPollBusy) {
+          botPollBusy = true
+          const generation = botGeneration
+          ;(async () => {
+            if (botToken.value) await botRequest('/heartbeat', { session_id: botToken.value })
+            if (generation !== botGeneration) return
+            await refreshBot()
+            runBotCycle()
+          })().catch(failure => {
+            if (generation !== botGeneration) return
+            botGeneration += 1
+            botToken.value = null
+            botNotice.value = `${failure.message} Start explicitly again.`
+          })
+            .finally(() => { botPollBusy = false })
+        }
       }, 5000)
     })
 
     onBeforeUnmount(() => {
+      window.removeEventListener('pagehide',leaveBotPage)
+      if (botToken.value) stopBot()
       clearTimeout(strategyTimer)
       strategyAbort?.abort()
       strategyGeneration += 1
@@ -1368,7 +1503,11 @@ createApp({
                     ])
 
       const indicatorPanel = h('section', { class: 'indicator-panel', 'aria-labelledby': 'indicator-title' }, [
-        h('h2', { id: 'indicator-title' }, 'Simple moving averages'),
+        h(FeatureHelp, { helpId: 'indicator-setup', title: 'Simple moving averages', label: 'Indicator setup', headingId: 'indicator-title' }, () => [
+          h('p', 'Each button is an SMA length in completed candles. Click a length to show its average on the chart; click it again to remove it. Selected buttons stay highlighted, and choices are saved for this symbol and interval.'),
+          h('p', 'Choose any number of lengths from 10 to 200. An SMA needs enough completed history before values appear. Inspect candle shows the selected candle’s values. Removing an SMA used by the strategy clears that applied pair.'),
+        ]),
+        h('p', { class: 'control-caption' }, 'SMA length · candles'),
         h('div', { class: 'sma-grid', role: 'group', 'aria-label': 'SMA windows', 'data-testid': 'sma-grid' },
           SMA_WINDOWS.map(windowSize => {
             const selected = indicators.value.some(item => item.type === 'sma' && item.settings.window === windowSize)
@@ -1388,8 +1527,11 @@ createApp({
       const preview = strategyPreview.value
       const smaChoices = indicators.value.filter((item) => item.type === 'sma')
       const strategyPanel = h('section', { class: 'strategy-panel', 'aria-labelledby': 'strategy-title' }, [
-        h('h2', { id: 'strategy-title' }, 'SMA crossover strategy'),
-        h('p', 'Choose two saved SMAs below. Toggle their lengths in Indicator setup. Upward crossing enters while flat; downward crossing closes an existing position. Otherwise hold or wait.'),
+        h(FeatureHelp, { helpId: 'sma-strategy', title: 'SMA crossover strategy', headingId: 'strategy-title' }, () => [
+          h('p', 'Choose two saved SMAs from Indicator setup. Fast must be shorter than slow. Enter whole shares and click Apply strategy preview to use that pair and entry size.'),
+          h('p', 'Upward crossing supports entering while flat; downward crossing supports closing an existing position. Otherwise hold or wait. The chart arrows are crossover signals, not fills.'),
+          h('p', 'This is a preview only and places no orders. Python calculates from completed, fully covered candles. The preview uses your current private page account, even for an older candle; it does not reconstruct a historical account. Pair selection is local, saved SMA lengths persist, and chart assessments use the applied pair.'),
+        ]),
         h('form', { class: 'strategy-form', onSubmit: applyStrategy }, [
           ...[['fastId', 'Fast SMA'], ['slowId', 'Slow SMA']].map(([key, label]) => h('label', [
             label,
@@ -1413,18 +1555,19 @@ createApp({
           : 'Crossover unavailable for this candle.'),
         h('p', { 'data-testid': 'strategy-action' }, preview.available
           ? `Strategy preview: ${preview.action}${preview.actionQuantity ? ` ${preview.actionQuantity} shares` : ''}. ${preview.reason}` : preview.reason),
-        h('p', { 'data-testid': 'strategy-markers' }, `Chart crossover markers: ${preview.markers.length}; arrows are signals, not fills.`),
+        h('p', { 'data-testid': 'strategy-markers' }, `Chart crossover markers: ${preview.markers.length}`),
         h('p', paperAccount.value
-          ? `Preview uses the currently loaded paper account: cash ${formatMoney(paperAccount.value.cash)}, ${paperAccount.value.shares} shares. Selecting an older candle does not reconstruct a historical account.`
+          ? `Page account: cash ${formatMoney(paperAccount.value.cash)} · ${paperAccount.value.shares} shares`
           : 'The page account starts with $100,000.'),
-        h('p', { class: 'sidebar-note' }, 'Preview only; applies no orders. Python computes the chart SMAs and crossover signals from completed, fully covered candles. Pair selection is local to this page; saved SMA lengths persist. Chart assessments use this pair when it is applied.'),
       ])
 
       const account = paperAccount.value
       const paperPanel = h('section', { class: 'paper-panel', 'aria-labelledby': 'paper-title' }, [
-        h('p', { class: 'eyebrow' }, 'Page-only simulation'),
-        h('h2', { id: 'paper-title' }, 'Paper trading'),
-        h('p', 'Start with $100,000. Refresh this page to reset. Nothing in this account is saved.'),
+        h(FeatureHelp, { helpId: 'paper-trading', title: 'Paper trading', headingId: 'paper-title' }, () => [
+          h('p', 'This private page account starts with $100,000 and resets on refresh. Cash, holdings and transactions are not saved. It is separate from the persistent Strategy account used by Decision analysis and the paper bot.'),
+          h('p', 'Enter whole shares, then Buy or Sell. Buys require enough cash; sells require held shares. Fills use the latest available one-minute ticker price, not the inspected candle. The returned price, source and time are shown; cached prices can be stale.'),
+          h('p', 'Immediate simulation, rounded to cents: cash only, no shorting, fees or spread. Multiple buys combine average entry; a full sale removes the chart entry line. Replay cannot trade; use Backtesting for historical simulation.'),
+        ]),
         h('dl', { class: 'account-summary' }, [
           detailItem('Cash available', formatMoney(account.cash), 'paper-cash'),
           detailItem(`${symbol.value} shares held`, account.shares, 'paper-shares'),
@@ -1451,7 +1594,6 @@ createApp({
               h('strong', `${fill.side === 'buy' ? 'Buy' : 'Sell'} ${fill.quantity} ${fill.symbol} · ${formatMoney(fill.price)}`),
               h('small', `Price time ${fill.price_time} · filled ${new Date(fill.execution_time).toISOString().replace(/\.\d{3}Z$/, 'Z')}`),
             ])) : h('p', 'No transactions this session.')),
-        h('p', { class: 'paper-assumptions' }, 'Immediate simulation at the latest available ticker price, rounded to cents. Cached prices can be stale. Whole shares, cash only, no shorting, fees or spread.'),
       ])
 
       const replayControls = mode.value === 'replay'
@@ -1499,9 +1641,11 @@ createApp({
         'aria-labelledby': 'decision-title',
       }, [
         h('div', { class: 'decision-heading' }, [
-          h('div', [
-            h('p', { class: 'eyebrow' }, 'Advisory analysis only'),
-            h('h2', { id: 'decision-title' }, 'Ask about chart'),
+          h(FeatureHelp, { helpId: 'decision-analysis', title: 'Decision analysis', headingId: 'decision-title' }, () => [
+            h('p', 'Select a completed, fully covered candle and click Ask about chart. Up to 200 completed candles, the matching frozen image and SMA evidence go to an analyst and a separate reviewer. Python checks the proposal against the crossover, account and evidence.'),
+            h('p', 'Ordinary assessments are advisory and never place a trade. The first assessment creates a persistent Strategy paper account at $100,000. Its actual cash and holdings are sent to the model and saved with the evidence; your private manual page account and entry line are excluded.'),
+            h('p', `Entry limits: ${strategyAccount.value?.max_order_shares ?? 100} shares per entry and ${strategyAccount.value?.max_position_shares ?? 1000} per position. The applied SMA strategy supplies the entry quantity; otherwise use Decision entry shares. Missing setup and warm-up are explained before model requests.`),
+            h('p', 'Reset strategy account restores only that account, stops its bot and retains old evidence. Recover last request checks an uncertain saved request without duplicating model calls. Model confidence is not the probability of profit; stored prices are not executable bid/ask quotes.'),
           ]),
           h('button', {
             class: 'replay-button',
@@ -1517,21 +1661,47 @@ createApp({
             onClick: () => { openWorkspace('indicators','setup');
               nextTick(() => document.querySelector('[data-testid="sma-toggle-10"]')?.focus({preventScroll:true})) } }, 'Open indicator setup') : null,
         ]),
-        h('p', 'Analyze up to 200 completed candles through the selected cutoff. The frozen preview shows exactly what the agents see. Analysis does not place an order.'),
-        h('p', 'Advisory only. The first assessment creates a separate backend-owned Strategy paper account at $100,000. Its cash and holdings are sent to the model and saved with the evidence. Your private manual page account is excluded. No assessment places a trade.'),
         h('div', { class: 'strategy-account-summary', 'data-testid': 'strategy-account' }, [
           h('p', strategyAccount.value
             ? `${strategyAccount.value.name} · v${strategyAccount.value.version} · cash ${formatMoney(strategyAccount.value.cash)} · ${strategyAccount.value.shares} shares · no pending orders`
             : 'Strategy account will be created when you request an assessment.'),
-          strategyAccount.value ? h('small', `Limits: ${strategyAccount.value.max_order_shares} shares per entry, ${strategyAccount.value.max_position_shares} shares per position. Automatic execution disabled.`) : null,
-          h('label', ['Decision entry shares ', h('input', { type: 'number', min: '1', max: '1000000', step: '1',
+          h('label', [strategyConfig.value?.context === strategyContext() ? 'Decision entry shares · strategy' : 'Decision entry shares', h('input', { type: 'number', min: '1', max: '1000000', step: '1',
             'aria-label': 'Decision share quantity', value: decisionQuantity.value,
             disabled: decisionLoading.value || chatLoading.value || Boolean(strategyConfig.value?.context === strategyContext()),
             onInput: (event) => { decisionQuantity.value = event.target.value } })]),
-          h('small', strategyConfig.value?.context === strategyContext() ? 'Uses the applied SMA strategy quantity.' : 'Entry quantity is checked against full buying power and share limits.'),
           strategyAccount.value ? h('button', { type: 'button', class: 'secondary-button',
             disabled: strategyAccountBusy.value || decisionLoading.value || chatLoading.value,
             onClick: resetStrategyAccount, 'data-testid': 'reset-strategy-account' }, 'Reset strategy account') : null,
+        ]),
+        h('section', { 'data-testid': 'paper-bot' }, [
+          h(FeatureHelp, { helpId: 'paper-bot', title: 'Automated paper bot', level: 'h3' }, () => [
+            h('p', 'Apply a fast/slow SMA pair and entry size in SMA strategy first. Start paper bot authorizes model requests and simulated trades in the separate Strategy account on new completed candles. Keep this dashboard open. Start never trades the historical baseline candle.'),
+            h('p', 'Upward crossing supports a flat-account entry; downward crossing supports a full close. The analyst, reviewer and Python checks must agree. Otherwise hold, wait or skip. Fresh source data, session, evidence, cash and limits are checked again at the actual fill price. Stored last prices and model confidence do not guarantee profit.'),
+            h('p', 'Stop prevents future cycles and pending assessments from filling; committed fills remain saved. Changing the applied pair, quantity, chart interval or mode stops the bot. Refresh/restart requires explicit Start again. Ordinary chart/chat requests remain advisory; no brokerage order is sent.'),
+          ]),
+          h('p', { 'data-testid': 'bot-status', role: 'status' }, `${botStatus.value.running ? botToken.value ? 'Running in this tab' : 'Running in another tab' : 'Stopped'}${botNotice.value ? ` · ${botNotice.value}` : ''}`),
+          strategyConfig.value?.context !== strategyContext() ? h('p', { class: 'control-caption' }, 'Setup required · apply an SMA pair') : null,
+          h('div', { class: 'feature-actions' }, [
+          h('button', { 'data-testid': 'bot-start', class: 'secondary-button', type: 'button', onClick: startBot,
+            disabled: botBusy.value || botStatus.value.running || decisionLoading.value || chatLoading.value || mode.value !== 'live' || chartContextLoading.value || strategyConfig.value?.context !== strategyContext() }, 'Start paper bot'),
+          h('button', { 'data-testid': 'bot-stop', class: 'secondary-button', type: 'button', onClick: stopBot, disabled: !botStatus.value.running }, 'Stop paper bot'),
+          ]),
+          ...botStatus.value.cycles.map(cycle => {
+            const result = cycle.result
+            return h('article', { key: cycle.cycle_id, class: 'bot-cycle', 'data-testid': 'bot-cycle' }, [
+              h('strong', `${cycle.cutoff} · ${result?.action ?? 'Assessment'} · ${result?.status ?? cycle.state}`),
+              result ? h('div', [
+                h('p', result.analyst_status === 'not_run' ? 'Skipped before model requests.' : result.explanation.summary),
+                h('ul', (result.explanation.evidence ?? []).map(item => h('li', item))),
+                h('p', `Assessment ${result.assessment_status} · analyst ${result.analyst_status} · reviewer ${result.reviewer_status}`),
+                h('p', `Action: ${result.status} · ${result.blocking_reasons.map(botReason).join(' ') || 'No execution blockers.'}`),
+                result.fill ? h('p', `Filled ${result.fill.quantity} shares at ${formatMoney(result.fill.price)} · ${result.fill.execution_time} · ${result.fill.source}`) : null,
+                h('p', `Resulting account at cycle time: cash ${formatMoney(result.account_after.cash)} · ${result.account_after.shares} shares · average ${formatMoney(result.account_after.average_cost)}`),
+                h('p', `Equity ${formatMoney(result.valuation.equity_cents == null ? null : result.valuation.equity_cents / 100)} · realized ${formatMoney(result.valuation.realized_cents / 100)} · unrealized ${formatMoney(result.valuation.unrealized_cents == null ? null : result.valuation.unrealized_cents / 100)}`),
+                h('small', `${result.data_kind === 'test' ? 'TEST DATA · ' : ''}Source ${result.source ?? 'unknown'} · source time ${result.source_time ?? 'unknown'}`),
+              ]) : h('p', `${cycle.state}. Processing is not a fill; interrupted work is never automatically replayed.`),
+            ])
+          }),
         ]),
         pendingDecision.value ? h('button', { type: 'button', disabled: decisionLoading.value,
           onClick: recoverDecision, 'data-testid': 'recover-decision' }, 'Recover last request') : null,
@@ -1571,7 +1741,6 @@ createApp({
               h('ul', (decisionResult.value.explanation?.evidence ?? []).map((item) => h('li', item))),
               h('p', { 'data-testid': 'decision-execution' }, `Execution: ${decisionResult.value.execution?.status ?? 'not_submitted'} · ${(decisionResult.value.execution?.blocking_reasons ?? []).join(', ')}`),
               h('p', `Expires: ${decisionResult.value.snapshot.expires_at ?? 'legacy'} · source: ${decisionResult.value.snapshot.market_context?.source ?? 'Unknown'} · source time: ${decisionResult.value.snapshot.market_context?.latest_source_time ?? 'Unknown'} · account captured at: ${decisionResult.value.snapshot.strategy_account?.observed_at ?? 'Unknown'}`),
-              h('p', 'Model confidence describes its choice, not the chance of a profitable trade. Stored last prices are not executable bid/ask quotes.'),
               h('details', [h('summary', 'Request evidence and checks'), h('pre', { style: 'white-space:pre-wrap;overflow-wrap:anywhere' },
                 JSON.stringify({ request_id: decisionResult.value.request_id, account: decisionResult.value.snapshot.strategy_account,
                   market: decisionResult.value.snapshot.market_context, audit: decisionResult.value.audit, checks: decisionResult.value.final_check }, null, 2))]),
@@ -1583,9 +1752,9 @@ createApp({
                   : `Model response unavailable. ${decisionResult.value.analyst_error ?? 'The provider returned no usable answers.'}`)
                 : h('div', { class: 'decision-grid' }, decisionResult.value.questions.map((question) =>
                 h('article', { class: 'decision-card' }, [
-                  h('strong', question.name),
-                  h('p', question.instructions),
-                  h('small', `Choices: ${question.choices.map((choice) => choice.value).join(', ')}`),
+                  h(FeatureHelp, { helpId: `analyst-${question.name}`, level: 'h4', title: { action: 'Proposed action', crossover: 'Chart signal', evidence: 'Evidence quality' }[question.name] ?? question.name }, () => [
+                    h('p', question.instructions), h('p', `Choices: ${question.choices.map((choice) => choice.value).join(', ')}`),
+                  ]),
                   h('span', { 'data-testid': `decision-answer-${question.name}` },
                     `Answer: ${decisionAnswers[question.name] ?? 'Not supplied'}`),
                   h('small', (() => {
@@ -1596,11 +1765,13 @@ createApp({
               )),
               h('p', { class: 'decision-comparison', 'data-testid': 'decision-comparison' },
                 `Visual crossover: ${decisionAnswers.crossover ?? 'Not assessed'} · Python crossover: ${decisionSnapshot.value.python_crossover.signal}`),
-              h('h4', 'Independent reviewer'),
+              h(FeatureHelp, { helpId: 'decision-reviewer', title: 'Independent reviewer', level: 'h4' }, () => [
+                h('p', 'The reviewer checks the analyst’s actual proposal against the same frozen evidence. Python must also pass the account and strategy rules.'),
+                h('p', `Review choices: ${decisionResult.value.review_questions?.[0]?.choices.map((choice) => choice.value).join(', ') ?? 'Unavailable'}`),
+              ]),
               h('p', `Reviewer model: ${decisionResult.value.reviewer_model ?? 'No valid response'}`),
               h('p', { 'data-testid': 'reviewer-verdict' },
                 `Verdict: ${decisionResult.value.reviewer_answers?.find((answer) => answer.name === 'verdict')?.choice ?? (decisionResult.value.reviewer_error ? 'Unavailable' : 'Not run')}`),
-              h('p', `Review choices: ${decisionResult.value.review_questions?.[0]?.choices.map((choice) => choice.value).join(', ') ?? 'Unavailable'}`),
               h('h4', 'Python final check'),
               h('p', { 'data-testid': 'decision-facts' },
                 `Cash: $${decisionResult.value.final_check?.facts?.cash ?? 'unknown'} · One-share price: $${decisionResult.value.final_check?.facts?.price ?? 'unknown'} · Shares: ${decisionResult.value.final_check?.facts?.shares ?? 'unknown'} · Crossover: ${decisionResult.value.final_check?.facts?.python_crossover?.signal ?? 'unknown'}`),
@@ -1617,7 +1788,10 @@ createApp({
       ])
 
       const voicePanel = h('section', { class: 'voice-panel', 'aria-labelledby': 'voice-title' }, [
-          h('h3', { id: 'voice-title' }, 'Talk about a saved decision'),
+          h(FeatureHelp, { helpId: 'saved-decision-voice', title: 'Saved-decision voice', level: 'h3', headingId: 'voice-title' }, () => [
+            h('p', 'Choose a saved decision, then Start voice to discuss its recorded evidence and outcome using your microphone. End voice disconnects the session. Microphone permission and compatible provider/audio hardware are required.'),
+            h('p', 'Voice is read only. It cannot place trades or read your private manual page account. The displayed saved outcome is historical; voice does not create a new assessment.'),
+          ]),
           h('label', [
             'Selected decision ',
             h('select', {
@@ -1658,17 +1832,16 @@ createApp({
         'aria-labelledby': 'chat-title',
       }, [
         h('div', { class: 'chat-heading' }, [
-          h('div', [
-            h('p', { class: 'eyebrow' }, 'Backend SDK agent'),
-            h('h2', { id: 'chat-title' }, 'Decision assistant'),
+          h(FeatureHelp, { helpId: 'chat', title: 'Decision assistant', label: 'Chat', headingId: 'chat-title' }, () => [
+            h('p', 'Type a question and Send. Ask for the strategy rules or explicitly request an assessment of the selected completed chart. Each message captures that chart context; only an assessment request calls the analyst/reviewer pipeline.'),
+            h('p', 'Responses are advisory and cannot place trades. Tool arguments/results can be expanded in each response. Ask to compare with an earlier assessment in this conversation; New chat starts separate conversation memory. Reload or backend restart also starts fresh conversation memory; saved decisions remain stored.'),
+            h('p', 'Your private manual account is excluded from chart captures and provider evidence. Saved-decision voice below discusses an existing record; it does not execute or assess a new trade.'),
           ]),
           h('span', { class: chatLoading.value ? 'state-badge state-on' : 'state-badge' },
             chatLoading.value ? 'Working' : 'Ready'),
           h('button', { type: 'button', class: 'secondary-button', onClick: newChat,
             'data-testid': 'new-chat' }, 'New chat'),
         ]),
-        h('p', { class: 'chat-advisory' },
-          'Every message captures the selected completed chart. Responses are advisory only and cannot place trades.'),
         h('div', { class: 'chat-messages', 'aria-live': 'polite', 'data-testid': 'chat-messages' },
           chatMessages.value.map((message) => h('article', {
             class: `chat-message chat-message-${message.role}`,
@@ -1766,7 +1939,10 @@ createApp({
 
       const inspectorPanel = h('section', { class: 'inspector', 'aria-labelledby': 'inspector-title' }, [
               h('div', { class: 'inspector-heading' }, [
-                h('div', [h('p', { class: 'eyebrow' }, 'CROSSHAIR DETAILS'), h('h2', { id: 'inspector-title' }, 'Inspect a candle')]),
+                h(FeatureHelp, { helpId: 'inspect-candle', title: 'Inspect a candle', headingId: 'inspector-title' }, () => [
+                  h('p', 'Move the crosshair over a candle or choose a UTC timestamp below to inspect its open, high, low, close, volume and selected SMA values. All dates/times are UTC. Selecting a historical candle does not change the current execution price or reconstruct an account.'),
+                  h('p', 'Unknown volume means unavailable data, not zero. Warm-up gap means that SMA does not yet have enough eligible completed history. Replay shows the recorded data available at its current playback position.'),
+                ]),
                 h('label', { class: 'minute-picker' }, [
                   h('span', 'UTC candle'),
                   h('select', {
@@ -1789,10 +1965,26 @@ createApp({
                     ]),
                     selectedIndicatorPanel,
                   ])
-                : h('p', mode.value === 'replay' ? 'Start Replay to inspect its recorded candles.' : 'Move the crosshair over a candle or choose a timestamp.'),
+                : h('p', mode.value === 'replay' ? 'No Replay candle selected.' : 'No candle selected.'),
             ])
 
       const feedPanel = h('div', [
+            mode.value === 'live' && candles.value.length
+              ? h('p', { class: 'sample-notice', 'data-testid': 'history-freshness', role: 'status' },
+                  liveCandleSource.value
+                    ? `Latest candle: ${latestCandleLabel}. Completed minutes reconcile with Yahoo reported OHLCV; provisional volume may be unknown.`
+                    : `Yahoo recorded history: latest candle ${latestCandleLabel}. ${marketState.value?.label ?? 'Waiting for feed'}.`)
+              : null,
+            mode.value === 'live' && marketState.value
+              ? h('p', { class: 'market-session-notice', 'data-testid': 'market-session' },
+                  `${marketState.value.label} · Regular session · Next open ${marketState.value.next_open}. Prices retain their source timestamps.`) : null,
+            historyMessage.value && candles.value.length
+              ? h('p', { class: 'sample-notice', 'data-testid': 'history-message', role: 'status' }, historyMessage.value) : null,
+h(FeatureHelp, { helpId: 'feed-status', title: 'Feed status' }, () => [
+              h('p', 'Source and source age describe the market data. Upstream feed describes Yahoo availability; FastAPI socket describes only this browser’s connection to the backend. A connected local socket does not prove a fresh market observation.'),
+              h('p', 'Cached SQLite candles remain visible when Yahoo is unavailable or the market is closed. Live can therefore show recorded or stale data. Candle status distinguishes completed, forming and partial coverage. Replay is read only and reports original observation/receipt times and playback progress.'),
+              h('p', 'The history range describes saved/provider coverage for the current interval, not guaranteed availability. Source failures and unknown values remain visible in these fields.'),
+            ]),
 h('section', { class: 'feed-panel', 'aria-label': 'Feed status' }, [
               feedItem('Mode', mode.value === 'replay' ? 'Replay · read only' : 'Live', 'feed-mode'),
               feedItem('Symbol', symbol.value, 'feed-symbol'),
@@ -1871,24 +2063,19 @@ h('footer', { class: 'attribution' }, [
                   : liveCandleSource.value
                     ? `${liveCandleSource.value.toUpperCase()} OBSERVATIONS`
                     : historyKind.value === 'recorded' ? 'RECORDED MARKET OBSERVATIONS' : 'LABELED TEST FIXTURE'),
-                h('h1', `${symbol.value} ${mode.value === 'replay' ? 'Replay' : 'Chart'}`),
+                h('div', { class: 'instrument-title' }, [
+                  h('h1', `${symbol.value} ${mode.value === 'replay' ? 'Replay' : 'Chart'}`),
+                  mode.value === 'live' && ['open', 'closed'].includes(marketState.value?.status)
+                    ? h('span', { class: `market-session-label market-is-${marketState.value.status}`,
+                        'data-testid': 'market-session-label', role: 'status' },
+                        marketState.value.status === 'open' ? 'Market Open' : 'Market Closed') : null,
+                ]),
               ]),
               h('span', { class: completion.value?.interval_ended ? 'state-badge' : 'state-badge state-on' }, candleState),
             ]),
             replayControls,
-            mode.value === 'live' && candles.value.length
-              ? h('p', { class: 'sample-notice', 'data-testid': 'history-freshness', role: 'status' },
-                  liveCandleSource.value
-                    ? `Latest candle: ${latestCandleLabel}. Completed minutes reconcile with Yahoo reported OHLCV; provisional volume may be unknown.`
-                    : `Yahoo recorded history: latest candle ${latestCandleLabel}. ${marketState.value?.label ?? 'Waiting for feed'}.`)
-              : null,
-            mode.value === 'live' && marketState.value
-              ? h('p', { class: 'market-session-notice', 'data-testid': 'market-session' },
-                  `${marketState.value.label} · Regular session · Next open ${marketState.value.next_open}. Prices retain their source timestamps.`) : null,
             historyFetch.value?.message
               ? h('p', { class: 'error', role: 'status', 'data-testid': 'history-fetch-error' }, historyFetch.value.message) : null,
-            historyMessage.value && candles.value.length
-              ? h('p',{class:'sample-notice',role:'status'},historyMessage.value) : null,
             mode.value === 'live' && !candles.value.length
               ? h('p', { class: 'sample-notice', role: 'status' }, historyLoading.value
                   ? 'Loading recent trading-session history. Market-closed hours do not prevent historical candles from loading.'

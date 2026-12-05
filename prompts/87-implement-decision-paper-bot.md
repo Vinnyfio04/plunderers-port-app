@@ -1,0 +1,7 @@
+# Prompt 87 — Implement and verify the Decision API paper bot
+
+Student: “Go ahead and start the plan, if you run into an error, make sure to analyze the problem and what is causing it, create a solution and implement it. Test for the error once more to see if it worked. Do not move on until the problem is done. If the problem persists after numerous tests, stop the implementation and report the problem. If the problem is something you cannot physically do then stop and report the problem. If the problem can be fixed by you then keep on with this loop until the problem is fixed. You may only complete with the plan one each step is verified. Report back with a summary of the changes you made and how it is significant for the project. Explain the best way for me to test it once you are done to ensure it matches what I need.”
+
+Student authorizes implementing docs/decision-bot-plan.md on codex/decision-api-bot. Complete and verify each step in order. Diagnose each failure, implement the narrow correction and rerun the same check before moving on. Stop and report an unresolvable/physical blocker or the AGENTS five-correction-cycle limit. Finish with changes, significance and student testing instructions. No commit or push is requested.
+
+Preserve the existing uncommitted prompt-86 plan and records. Reuse installed dependencies, isolated fixture databases, central migrations, one worker/collector and shared accounting. Keep manual trading, backtests, Replay, advisory requests and archives separate. Never enable brokerage execution or print secrets.
