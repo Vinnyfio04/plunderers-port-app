@@ -1,8 +1,10 @@
 # Plunderer's Port — current handoff
 
-## December 5 — reviewed publication authorized (prompt 91)
+## December 5 — feature published and integrated into main (prompt 91)
 
-The student explicitly approves committing/pushing codex/decision-api-bot and merging/pushing main. This supersedes earlier no-commit/no-push restrictions for the reviewed work. Fetch confirms local/remote main and the feature base at f331cb4 with no remote divergence. All 13 core/build groups PASS again in check-1796448451225-38716. The complete final browser SmokeTest and actual running-app checks already passed on this application source (prompt 90); focused strategy/chat/comparison passed in prompt 89. No dependency install or source change was needed for publication. See the verification log and Git/completion report for final published heads.
+The student explicitly approved committing/pushing codex/decision-api-bot and merging/pushing main, superseding earlier no-commit/no-push restrictions. Commit b0287d09c045e5148824a28a2c41e01b48d14bef contains the reviewed Decision API paper bot, information controls, chart market-status layout, documentation/prompts and evidence. Feature push succeeded, main fast-forwarded from f331cb4 without conflicts, and main push succeeded. Both remote heads were independently verified at b0287d0 before this documentation-only completion record. The feature branch is retained; the current checkout is main. Consult Git/completion report for the final documentation commit and remote main head.
+
+All 13 core/build groups PASS again in check-1796448451225-38716. The complete final browser SmokeTest and actual running-app checks already passed on this application source (prompt 90); focused strategy/chat/comparison passed in prompt 89. The staged audit covered 152 files and found no forbidden local-data paths or local-secret matches; largest file 1.52 MiB. No dependency install or application-source change was needed for publication. Local secrets, production/recovery databases and running services were preserved. Hosted checks are triggered by pushes; no hosted pass is claimed by this publication record.
 
 ## December 5 — chart market status and details (prompt 90)
 
