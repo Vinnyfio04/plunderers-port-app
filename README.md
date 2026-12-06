@@ -1,5 +1,7 @@
 # Plunderer's Port
 
+The AI-assisted interaction feature and latest Workspace changes are integrated into `main` as of December 5. Chat and Live voice share bounded workstation/Strategy context; Chat uses the themed compact composer, SMA strategy sits below the moving averages, Paper trading bot has its own Indicators tab, and Backtesting is under Market details. See the [AI interaction guide](docs/ai-assisted-interaction.md) for context, required modalities and the real two-way API test evidence.
+
 The Decision API paper bot is implemented. Explicit **Start paper bot** in Indicators → Paper trading bot automatically assesses new completed candles and applies checked simulated fills to the persistent Strategy account. The open dashboard supplies chart captures; the backend owns all checks and account changes. Ordinary chart/chat assessments remain advisory. See the [paper bot guide](docs/paper-bot.md) for Start/Stop, account separation, fill rules and a deterministic offline demonstration.
 
 The final bot source passed all 17 project check groups, including the complete offline browser SmokeTest and focused strategy/chat/comparison regressions. The bot's 21-case API checks and native SQLite browser evidence cover successful fills, skipped actions, ownership races and persistence. Earlier failures and corrections remain in [verification](docs/verification.md). These are isolated constructed market/model checks; actual regular-session Yahoo and real-model bot execution are separate evidence.

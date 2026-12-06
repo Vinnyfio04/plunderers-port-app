@@ -1,5 +1,11 @@
 # Plunderer's Port — current handoff
 
+## December 5 — Feature published and integrated into main (prompt 100)
+
+Committed the reviewed AI interaction/Workspace work and safe verification evidence as bdc3611 (Add grounded AI interaction and refine workstation panels). Normal push created origin/codex/ai-assisted-interaction and set its upstream; fetched remote ref exactly matches. After refreshing remote state, main/origin/main were still 9918adc. Switched the clean checkout to main and fast-forwarded it to bdc3611 without conflicts. Post-merge main and feature trees matched exactly, with no pending files. Current checkout is main; the feature branch is retained.
+
+This integration record changes documentation only. Application code is identical to the previously verified feature, including prompt 99's complete passing SmokeTest. Staged whitespace/runtime/secret/JSON and seven Python syntax checks pass after removing one extra EOF blank line. No dependencies, schema, source-data acceptance status, credentials or production databases changed. Final main push and remote synchronization are checked after committing this record; consult Git and the completion report for the final main commit/ref.
+
 ## December 5 — Publication approved (prompt 100)
 
 Student explicitly authorizes committing/pushing codex/ai-assisted-interaction, then switching to main, merging the feature and pushing main. This supersedes the historical uncommitted/no-publication status below. Preflight fetch confirms main/origin/main and the feature base at 9918adc; no remote feature branch exists yet. Reviewed scope: bounded Chat/voice context and real two-way API evidence, themed Chat composer/suggestions, combined SMA setup and relocated Backtesting/paper bot, documentation/prompts and safe verification artifacts. No application change for publication. Secret/runtime-file scan and all 85 pending JSON artifacts pass; existing build/focused/canonical results remain applicable. Final integration outcome will be recorded after the merge.
