@@ -1,8 +1,8 @@
-# AI-assisted interaction — assessment and implementation plan
+# Historical AI-assisted interaction implementation plan
 
-December 5, 2026 · `codex/ai-assisted-interaction` · baseline main `9918adc` · **Planning only; awaiting student approval.**
+December 5, 2026 · `codex/ai-assisted-interaction` · baseline main `9918adc` · **Original prompt 92 status: planning only, before approval.**
 
-Historical plan status above describes prompt 92. The student approved implementation in prompt 93. Current implementation and actual two-way API audio evidence are documented in [AI-assisted interaction](ai-assisted-interaction.md) and verification.md; this original scope/evidence distinction is retained for review.
+Current status, December 5: implemented, tested and published in feature `bdc3611`, integrated into main `3ee9219`. Real two-way API speech passed with synthetic input; physical audio testing remains separate. Current control locations are in [Workspace](workspace.md). The original plan status above describes prompt 92; implementation was approved in prompt 93. Current implementation and actual two-way API audio evidence are documented in [AI-assisted interaction](ai-assisted-interaction.md) and verification.md; this original scope/evidence distinction is retained for review.
 
 ## Acceptance reference
 

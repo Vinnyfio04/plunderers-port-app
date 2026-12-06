@@ -1,5 +1,13 @@
 # Prompt archive
 
+Prompt 103 authorizes publishing all reviewed documentation/report changes on main, then updating and publishing the report's recent commit reference. Later report requests approved the student's concise bullet-point sections; preserve their voice and supplied video.
+
+Prompt 102 reviews current project/evidence for a future report discussion and originally prohibited report edits pending approval. The subsequent report-edit requests supplied that approval.
+
+Prompt 101 refreshes active documentation/current handoff against published main and observed CI, preserving dated plans/prompts/evidence and all remaining acceptance distinctions. Publication is now authorized by prompt 103.
+
+Entries retain each request and its status at that time; they are not standalone current operating instructions. Follow current user instructions and preserve student work. See [current handoff](../handoffs/current.md) for publication status and the [documentation index](../docs/README.md) for current guides.
+
 Prompt 100 authorizes committing/pushing the completed AI interaction and Workspace changes, then switching to main, merging the feature and pushing main with remote verification.
 
 Prompt 99 moves Backtesting into Market details and replaces its former Indicators tab with Paper trading bot, preserving the existing forms, sessions, outcomes and theme.

@@ -1,5 +1,7 @@
 # Decision API — Feature 1
 
+Reviewed December 5, 2026 against published `main` commit `3ee9219` (feature `bdc3611`). See [verification](verification.md) for dated observations; current changes are documentation only.
+
 Feature 1 is advisory. It cannot create orders or fills. A valid model assessment and execution permission are separate facts.
 
 The separately started [Strategy paper bot](paper-bot.md) now reuses these assessments for automatic simulated execution. Ordinary `/api/decisions`, Ask about chart and Chat remain advisory. Only a current owner-bound bot cycle can invoke the new atomic Strategy finalizer; the compatibility eligibility field does not grant permission.
@@ -28,7 +30,7 @@ Python checks the crossover, flat/held position, full configured entry cost in i
 
 After provider work, short serialized persistence rechecks account identity/state/version, snapshot age, stored candles/completion, indicators and SMA values. Concurrent reset, revision or settings changes invalidate the assessment. Provider waits never hold the market-write queue.
 
-The response includes `assessment_status` (`passed`, `blocked`, `outdated`, `unavailable`), `assessment_passed`, `explanation` with exact factual evidence, `current_validity`, `execution`, `audit`, both models' structured answers and the frozen snapshot. `final_check.estimated_effect` is an unapplied estimate, not an executed trade. `execution.status` is always `not_submitted` and `eligible_for_automation` is always false for Feature 1. Execution blockers disclose historical cutoffs, market/session/source limitations and the Feature-1 restriction. The existing Decision Analysis panel displays these distinctions and an expandable evidence record.
+The response includes `assessment_status` (`passed`, `blocked`, `outdated`, `unavailable`), `assessment_passed`, `explanation` with exact factual evidence, `current_validity`, `execution`, `audit`, both models' structured answers and the frozen snapshot. `final_check.estimated_effect` is an unapplied estimate, not an executed trade. For ordinary `/api/decisions` assessments, `execution.status` is always `not_submitted` and `eligible_for_automation` is always false for Feature 1. Execution blockers disclose historical cutoffs, market/session/source limitations and the Feature-1 restriction. The existing Decision Analysis panel displays these distinctions and an expandable evidence record.
 
 Explicit `analyst_status` and `reviewer_status` distinguish `not_run`, `failed`, `invalid_response` and `completed`. An unavailable analyst response is shown as such; a reviewer that was skipped is shown as **Not run**, rather than rendering empty “Missing” answers.
 
@@ -36,7 +38,7 @@ Explicit `analyst_status` and `reviewer_status` distinguish `not_run`, `failed`,
 
 The request ID is bound to the snapshot and PNG hash. Repeating a completed identical request returns the saved decision without another model call; changed evidence or an in-flight/interrupted request returns 409. GET `/api/decision-requests/{request_id}` returns processing/complete/interrupted state and any saved response, with refreshed account/expiry and market/indicator evidence validity. Startup marks unfinished requests interrupted; it does not retry paid calls. Recover last request checks status and resubmits only an ID/evidence pair that never reached the backend. A new assessment is an explicit new model request.
 
-Schema 6 adds Strategy account/position/reset-event and decision-request tables through the central migration pipeline. The decision record and completed request response commit together. Existing snapshot/decision IDs and images remain valid historical records. Legacy hypothetical-reference snapshots must be recaptured before new assessment.
+Migration 6 introduced Strategy account/position/reset-event and decision-request tables; the central store is now schema 7, which also records bot cycles/performance. All initialization uses the central migration pipeline. The decision record and completed request response commit together. Existing snapshot/decision IDs and images remain valid historical records. Legacy hypothetical-reference snapshots must be recaptured before new assessment.
 
 ## Verification
 

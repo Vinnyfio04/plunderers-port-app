@@ -1,23 +1,24 @@
 # Project documentation
 
-Reviewed November 29, 2026 against `paper-trading-refinement`, application commit `a7e31e498b704fe78a75edea1e03afd2187212dc`.
+Reviewed December 5, 2026 against application baseline `3ee9219`, containing feature `bdc3611`. Active guides describe that source; dated records describe their original runs. Prompt 103 authorizes publishing this documentation refresh and the student-reviewed report.
 
-- [Project README](../README.md): current capabilities, setup, startup, APIs and check commands.
-- [Workspace](workspace.md): five icon menus, right-side desktop panel, grouped tools and keyboard/mobile behavior.
-- [Architecture and data flow](design-pipeline.md): source ownership, storage, chart, strategy, manual account, agent and backtest boundaries.
-- [SMA strategy and backtesting](strategy-workstation.md): definitions, execution assumptions, accounting and interpretation of results.
-- [Decision API](decision-api.md): actual separate Strategy account, frozen evidence, explanations, request recovery and advisory-only execution boundary.
-- [Automatic paper bot](paper-bot.md): explicit Start/Stop, completed-candle assessments, checked Strategy fills, saved outcomes/P&L and deterministic test instructions.
-- [AI-assisted interaction plan](ai-assisted-interaction-plan.md): current chat/vision/voice assessment, context contracts and approval-gated implementation/real-audio verification plan.
-- [AI-assisted interaction](ai-assisted-interaction.md): implemented context/controls, grounded Strategy activity, native WebRTC checks and actual two-way Live API audio evidence.
-- [Manual paper trading](paper-trading.md): $100,000 page account, transactions, average-entry line and refresh reset.
-- [Chart history ranges](history-windows.md): configured horizons, paging, cache, revisions and provenance.
-- [Part 4.1 acceptance](assignment_instructions.md): original supplied requirements and current evidence/gaps.
-- [Verification log](verification.md): append-only dated commands, passes, failures and corrections. Old results describe the implementation at that time.
-- [Current handoff](../handoffs/current.md): branch, source entry points, verified status and next task.
-- [Student report](../report.md): current submission summary and the student's design goals/video.
-- [Standing agent instructions](../AGENTS.md): unchanged project policy for scope, dependencies, data and verification.
+- [Project README](../README.md): capabilities, startup/configuration, APIs and check commands.
+- [Workspace](workspace.md): current pirate UI, menus/tabs, Chat composer and keyboard/mobile behavior.
+- [Architecture and data flow](design-pipeline.md): backend ownership, central schema 7, market audit, Strategy execution and assistant boundaries.
+- [SMA strategy and backtesting](strategy-workstation.md): signal definitions, three account types, causal execution and interpretation.
+- [Decision API](decision-api.md): frozen evidence, persistent Strategy account, advisory assessments and the separate bot permission boundary.
+- [Automatic paper bot](paper-bot.md): Indicators → Paper trading bot, Start/Stop, checked fills, outcomes and deterministic demonstration.
+- [AI-assisted interaction](ai-assisted-interaction.md): grounded Chat, chart vision, voice context and actual two-way Live API speech evidence.
+- [Manual paper trading](paper-trading.md): private $100,000 page account, transactions, average entry and refresh reset.
+- [Chart history ranges](history-windows.md): configured horizons, bounded paging/cache and provenance.
+- [Part 4.1 acceptance](assignment_instructions.md): unchanged supplied requirements, current implementation and remaining actual-source evidence gate.
+- [Verification log](verification.md): append-only commands, passes, failures and correction cycles.
+- [Current handoff](../handoffs/current.md): main/publication state, current locations, evidence and next acceptance work.
+- [Student report](../report.md): student-reviewed summary of completed work, limitations, design choices, development checks and the supplied video. The later report-edit requests supersede prompt 102's original no-edit restriction.
+- [Standing agent instructions](../AGENTS.md): unchanged scope/dependency/data/verification policy.
 
-[The continuous-market plan](continuous-market-plan.md) retains the original November 14 design with a current status notice. [The November 19 handoff](../handoffs/2026-11-19-before-final-handoff.md), [numbered prompts](../prompts/README.md) and files under `docs/evidence/` are historical records, not competing current specifications. Git history preserves earlier revisions of active documents.
+Current navigation: Indicators contains Indicator setup (SMA grid then crossover strategy), Decision analysis and Paper trading bot. Market details contains Inspect candle, Feed status and Backtesting. Paper trading is the separate private manual account. Chat's composer has microphone, question suggestions and Send; voice options open before explicit Start.
 
-The published application passed [GitHub Actions run 44980418264](https://github.com/Vinnyfio04/plunderers-port-app/actions/runs/44980418264), completed November 21 at 10:26 p.m. America/New_York. That run covers offline fixtures; the real regular-session Yahoo source-to-visible-chart acceptance chain and two-way voice hardware demonstration remain unverified.
+Published main passed [Actions run 47589915688](https://github.com/Vinnyfio04/plunderers-port-app/actions/runs/47589915688), including the complete offline check command and artifact upload, verified December 5. The real two-way Live API check passed with synthetic microphone input; physical microphone/speaker testing remains unverified. The regular-session Yahoo source-to-SQLite/backend/WebSocket/visible-chart gate remains open. No live brokerage execution is implemented.
+
+Historical plans: [continuous market](continuous-market-plan.md), [Decision API paper bot](decision-bot-plan.md), and [AI interaction](ai-assisted-interaction-plan.md). Their original proposals/approval statements are retained; current operation is in the guides above. The [prompt archive](../prompts/README.md), [November 19 handoff](../handoffs/2026-11-19-before-final-handoff.md), [December 5 pre-refresh handoff](../handoffs/2026-12-05-before-doc-refresh.md) and files in `docs/evidence/` are dated history, not competing current specifications.

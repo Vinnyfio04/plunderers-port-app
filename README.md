@@ -1,18 +1,10 @@
 # Plunderer's Port
 
-The AI-assisted interaction feature and latest Workspace changes are integrated into `main` as of December 5. Chat and Live voice share bounded workstation/Strategy context; Chat uses the themed compact composer, SMA strategy sits below the moving averages, Paper trading bot has its own Indicators tab, and Backtesting is under Market details. See the [AI interaction guide](docs/ai-assisted-interaction.md) for context, required modalities and the real two-way API test evidence.
+Reviewed December 5, 2026 against published `main` commit `3ee9219`, which contains AI interaction feature `bdc3611`. This refresh changes documentation only.
 
-The Decision API paper bot is implemented. Explicit **Start paper bot** in Indicators → Paper trading bot automatically assesses new completed candles and applies checked simulated fills to the persistent Strategy account. The open dashboard supplies chart captures; the backend owns all checks and account changes. Ordinary chart/chat assessments remain advisory. See the [paper bot guide](docs/paper-bot.md) for Start/Stop, account separation, fill rules and a deterministic offline demonstration.
+Plunderer's Port is a local Vue/FastAPI workstation for AAPL charts, saved SMA configurations, crossover previews, manual paper trading, checked automated Strategy paper trading, saved historical backtests, grounded Chat, chart-image interpretation and two-way Live API speech. The interface uses the shared pirate parchment/brass/teal theme.
 
-The final bot source passed all 17 project check groups, including the complete offline browser SmokeTest and focused strategy/chat/comparison regressions. The bot's 21-case API checks and native SQLite browser evidence cover successful fills, skipped actions, ownership races and persistence. Earlier failures and corrections remain in [verification](docs/verification.md). These are isolated constructed market/model checks; actual regular-session Yahoo and real-model bot execution are separate evidence.
-
-Feature 1 and the SMA preset grid are implemented on `main`, merged from `codex/decision-api` on December 4 after student approval. December 4 corrections add explicit SMA setup/readiness and consistent SQLite/browser evidence fingerprints. Authentication and real-model browser verification passed using a separate SQLite backup of recorded project history; an unsupported model proposal was correctly blocked and explained. [Decision API contract](docs/decision-api.md) documents the separate Strategy paper account and advisory-only assessment workflow.
-
-Approved Workspace Draft A is also implemented: five horizontal icon menus and a right-side desktop panel, with grouped tools and responsive mobile behavior. During that Workspace change, all ten core/build and four browser groups passed after the recorded test correction. The later chart-scaling update restores automatic price fitting and adds Fit chart/Auto price recovery; its checks and recorded retries are documented separately. Existing functions and state/persistence rules are retained. All 15 current check groups passed after the chart-loading repair. See the [Workspace guide](docs/workspace.md) and [verification log](docs/verification.md).
-
-Plunderer's Port is a local Vue/FastAPI market workstation for viewing AAPL candles, configuring indicators, exploring an SMA crossover strategy, practicing manual trades, testing the strategy on saved history and asking an advisory assistant about chart snapshots.
-
-The December 4 chart-loading repair handles a clean Yahoo socket close without freezing FastAPI. The existing backend supervisor owns reconnects; cached SQLite candles remain available when the market is closed. The actual running app passed chart painting, timeframe switching, reload and SQLite/API/UI comparisons. See the dated verification entry for regression results.
+Use the [Workspace guide](docs/workspace.md) for current tool locations, [paper bot guide](docs/paper-bot.md) for simulated execution, and [AI interaction guide](docs/ai-assisted-interaction.md) for each modality's context and evidence. The latest published main passed [GitHub Actions run 47589915688](https://github.com/Vinnyfio04/plunderers-port-app/actions/runs/47589915688), including the complete 19-group offline command and evidence upload. The latest local full SmokeTest also passed on December 5. Real two-way API speech passed with synthetic input; physical audio devices and the regular-session Yahoo source-chain gate remain separately unverified. [Verification](docs/verification.md) retains exact runs, failures and corrections.
 
 ## Current status
 
@@ -27,13 +19,13 @@ The December 4 chart-loading repair handles a clean Yahoo socket close without f
 - The optional paper bot uses the separate persistent Strategy account, selected SMA pair/size, analyst/reviewer/Python checks and fresh source receipts. It displays filled/skipped/rejected/no-order outcomes and resulting account/P&L. It starts only explicitly, stops on reset/settings changes, and never resumes itself after restart.
 - Backtests run independently against frozen saved data and persist their settings, trades, decisions and account performance. They survive reload/restart and can be rerun from saved inputs.
 - Chat uses approved layout A in the existing pirate theme: a rounded parchment composer with microphone, **?** suggestions and Send icons. Microphone opens Live voice options before Start; **?** fills an editable draft. The compose icon in the header starts **New chat**. Backend SDK chat explains workstation facts/rules, assesses an exact chart snapshot and compares it with an earlier assessment of the same ticker/mode in the same conversation. Tools/results stay expandable. AI assessments use the separate Strategy paper account; no assistant tool places trades. See the [Workspace guide](docs/workspace.md).
-- Historical published application `a7e31e4` passed local checks and the [hosted push workflow](https://github.com/Vinnyfio04/plunderers-port-app/actions/runs/44980418264). Hosted success was verified November 29; the run completed November 21, 10:26 p.m. America/New_York. No fresh test run is implied by this documentation date.
+- Published main `3ee9219` passed [hosted run 47589915688](https://github.com/Vinnyfio04/plunderers-port-app/actions/runs/47589915688), verified December 5. This covers offline fixtures and artifact upload; it is distinct from real Yahoo, real-provider and physical-device evidence.
 
 An actual regular-session Yahoo message has not yet been traced through source receipt, SQLite, backend candle, WebSocket and visible chart. The real two-way Live API test passed December 5 using synthetic spoken input, actual received audio and captions; physical microphone/speaker behavior remains unverified. These limits and the separate synthetic/cached-history/model evidence are recorded in [Part 4.1 acceptance](docs/assignment_instructions.md) and [verification](docs/verification.md). No live brokerage execution is enabled.
 
 ## Environment and dependencies
 
-Rechecked November 29: Windows 11 (10.0.26200), PowerShell 7.6.9, Python 3.13.17, Node 25.7.0 and npm 11.10.1. The backend interpreter is:
+Rechecked December 5: Windows 11 (10.0.26200), PowerShell 7.6.9, Python 3.13.17, Node 25.7.0 and npm 11.10.1. The backend interpreter is:
 
 `C:\Users\Owner\AppData\Local\Programs\Python\Python313\python.exe`
 
@@ -62,7 +54,7 @@ Set-Location frontend
 npm run dev
 ```
 
-Open http://127.0.0.1:5173/. Vite proxies `/api` and `/ws` to FastAPI on port 8000. Health: http://127.0.0.1:8000/api/health. Interactive API schema: http://127.0.0.1:8000/docs. These addresses are configured endpoints, not a claim that services are currently running. Stop each service with Ctrl+C in its owning terminal.
+Open [the dashboard](http://127.0.0.1:5173/). Vite proxies `/api` and `/ws` to FastAPI on port 8000. See [backend health](http://127.0.0.1:8000/api/health) and the [interactive API schema](http://127.0.0.1:8000/docs). These addresses are configured endpoints, not a claim that services are currently running. Stop each service with Ctrl+C in its owning terminal.
 
 These startup commands passed in prior implementation checks and remain unchanged. This documentation-only refresh requires no restart and did not launch production services. No new install command is needed in the existing environment.
 
@@ -88,7 +80,7 @@ The UI initially loads 500 bars and serially prefetches bounded local windows fo
 
 Open **Indicators → Indicator setup** and select SMA windows from the grid. Its four rows are 10/20/30/40/50, 60/70/80/90/100, 110/120/130/140/150 and 160/170/180/190/200. A selected button adds its average to the chart and stays highlighted; selecting it again removes the average. All twenty may be active together. Choices persist per ticker/interval and work in Live/Replay. The setup tab contains no custom type/name/window forms or separate Update/Delete controls. Selected-candle average values are under **Market details → Inspect candle**; unfinished/insufficient history produces a warm-up gap. Existing custom configurations remain compatible through the backend; no stored history is silently rewritten.
 
-In **SMA strategy**, choose a saved fast/slow SMA pair with fast shorter than slow, enter whole shares and apply the preview. A third SMA does not replace the chosen pair. Toggling off a member of the applied pair clears that preview and its markers.
+In **Indicators → Indicator setup → SMA crossover strategy**, below the moving-average grid, choose a saved fast/slow SMA pair with fast shorter than slow, enter whole shares and apply the preview. A third SMA does not replace the chosen pair. Toggling off a member of the applied pair clears that preview and its markers.
 
 **Decision Analysis** requires two SMAs with different lengths on the selected symbol/timeframe and enough completed history for previous/current values. Its readiness message explains missing setup; **Open indicator setup** opens the controls. Select a completed, fully covered candle before asking. The API returns an actionable setup error without model calls when these requirements are unmet. Equal numeric prices from SQLite/browser JSON no longer falsely invalidate saved evidence. Genuine revisions still do.
 
@@ -125,7 +117,7 @@ POST this to `/api/backtests` only when the selected historical range is stored;
 
 Open **Market details → Backtesting**. Its draft, saved runs and results stay mounted when switching menus.
 
-Open Backtesting or its toolbar button. **Use loaded chart range** copies the loaded ticker/interval/range and applied pair into the draft; it does not silently run. Review settings, choose fixed-vintage historical bars or recorded availability (1m only), then run. Inspect cash, equity, holdings, P&L, return, trades, pending/rejected orders, curve and paginated audit rows. Saved results remain labeled independently of later chart/form changes and survive reload/restart. Backtests do not download data or call a model. Results test historical rules under stated assumptions and do not establish future profitability.
+In that tab, **Use loaded chart range** copies the loaded ticker/interval/range and applied pair into the draft; it does not silently run. Review settings, choose fixed-vintage historical bars or recorded availability (1m only), then run. Inspect cash, equity, holdings, P&L, return, trades, pending/rejected orders, curve and paginated audit rows. Saved results remain labeled independently of later chart/form changes and survive reload/restart. Backtests do not download data or call a model. Results test historical rules under stated assumptions and do not establish future profitability.
 
 ## Assistant Chat and frozen chart analysis
 
@@ -139,7 +131,7 @@ Conversation memory is backend-process local: 64 recent conversations, six messa
 
 ## Live voice verification
 
-Open **Chat → Live voice**, optionally choose a saved decision, then **Start voice**. Allow microphone access; the audio control plays the returned speech and both speakers have captions. The context timestamp identifies facts captured at startup. **End voice**, a chart/record context change or the five-minute session limit closes the session. Closing the Workspace panel retains it and keeps the recording indicator visible. Restart voice to refresh data. General Chat can explain rules/activity even when no completed chart is selected.
+Open **Chat**, click the composer microphone to reveal Live voice options, optionally choose a saved decision, then **Start voice**. Opening options alone does not start a provider call. Allow microphone access; the audio control plays the returned speech and both speakers have captions. The context timestamp identifies facts captured at startup. **End voice**, a chart/record context change or the five-minute session limit closes the session. Closing the Workspace panel retains it and keeps the recording indicator visible. Restart voice to refresh data. General Chat can explain rules/activity even when no completed chart is selected.
 
 Offline browser/media test: `node scripts/smoke-test.mjs --voice-only`. Opt-in real provider/audio test: `node --env-file=.env scripts/smoke-test.mjs --voice-only --live-voice`. The latter uses synthetic spoken questions and an isolated Strategy fixture, makes a billable real Live API session, and caps it at 90 seconds; it never opens a physical microphone or trades. Normal tests/CI never make real provider calls. On December 5 this test passed on its first attempt, verifying both recognized questions, grounded replies, non-silent received audio, RTP traffic/playback and graceful cleanup. [Recorded evidence](docs/evidence/voice-live-1796501468442/observed.json) and [received audio](docs/evidence/voice-live-1796501468442/received-audio.webm) are separate from offline mocks and actual device testing.
 
@@ -168,7 +160,7 @@ The complete local/CI runner has **19 groups**: pip integrity; stream lifecycle;
 
 Focused browser options are `--layout-only`, `--paper-only`, `--backtests-only`, `--strategy-only`, `--chat-only`, `--chat-comparison-only`, `--decisions-only`, `--intervals-only` and `--history-only`. Optional `--live-model` with decisions-only is a separately authorized real model test with a privately loaded key; normal tests use doubles. Build: `npm run build` from frontend. See [verification](docs/verification.md) for the commands actually run and dated failures/passes.
 
-[GitHub Actions](.github/workflows/smoke-test.yml) runs the same complete command on pushes, PRs and manual dispatch, retaining artifacts for seven days. [Run 44980418264](https://github.com/Vinnyfio04/plunderers-port-app/actions/runs/44980418264) for a7e31e4 passed its check and artifact-upload steps. Historical notes saying CI was unverified describe the earlier pre-push state.
+[GitHub Actions](.github/workflows/smoke-test.yml) runs the same complete command on pushes, PRs and manual dispatch, retaining artifacts for seven days. [Run 47589915688](https://github.com/Vinnyfio04/plunderers-port-app/actions/runs/47589915688) for main `3ee9219` passed its complete-check and artifact-upload steps, verified December 5. Historical run counts/statuses in the chronology describe their original commits.
 
 ## Folder map
 
@@ -177,7 +169,7 @@ Focused browser options are `--layout-only`, `--paper-only`, `--backtests-only`,
 - `backend/yahoo_history.py`, `daily_history.py`, `interval_history.py`, `recorded_history.py`, `replay_session.py`: saved/provider history, bounded queries and receipt-order Replay.
 - `backend/indicators.py`, `sma_engine.py`, `accounting.py`, `paper_session.py`: indicator configuration/calculation and stateless manual accounting. `paper_trading.py` retains the legacy ledger class for archives/regression checks.
 - `backend/simulation_account.py`, `backtesting.py`, `backtest_store.py`: isolated historical simulation and immutable run storage.
-- `backend/decisions.py`, `chat_agent.py`, `voice.py`: saved assessments, advisory SDK conversations and live voice; `workstation_context.py` shares bounded read-only grounding.
+- `backend/decisions.py`, `decision_state.py`, `decision_policy.py`, `paper_bot.py`: frozen assessments, persistent Strategy state, execution checks and paper bot; `chat_agent.py`, `voice.py`, `workstation_context.py`: advisory conversations/live voice and bounded read-only grounding.
 - `frontend/src/main.js`, `chartAdapter.js`, `historyCache.js`, `smaStrategy.js`, `paperSession.js`, `BacktestPanel.js`, `style.css`: UI/chart, bounded cache, page-only state and backtest workspace.
 - `scripts/`: dependency-free CLI/browser checks using the installed runtimes.
 - `docs/`, `handoffs/`, `prompts/`, `report.md`: [documentation index](docs/README.md), current handoff, numbered prompt history and student report.

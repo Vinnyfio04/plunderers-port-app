@@ -1,6 +1,6 @@
 # Chart history ranges and loading
 
-Reviewed November 29, 2026 against application commit `a7e31e4`. This describes configured application behavior; it does not promise that Yahoo currently returns every requested bar. [Architecture](design-pipeline.md) explains storage and [verification](verification.md) records dated results.
+Reviewed December 5, 2026 against published `main` commit `3ee9219` (feature `bdc3611`). This describes configured application behavior; it does not promise that Yahoo currently returns every requested bar. [Architecture](design-pipeline.md) explains storage and [verification](verification.md) records dated results.
 
 ## Configured horizons
 
@@ -25,7 +25,7 @@ A cached interval switch renders promptly while its matching history refresh pro
 
 ## Native intervals and availability
 
-The backend stores native 5m/15m/1h data in `interval_candles`, `interval_revisions` and `interval_history_fetches`; daily data uses separate daily current/revision/fetch tables. Changed values append revisions; identical imports do not. Fetch/known-at times retain availability. These are additive parts of central schema 5, preserving market audit, indicator, archived account/decision and backtest records.
+The backend stores native 5m/15m/1h data in `interval_candles`, `interval_revisions` and `interval_history_fetches`; daily data uses separate daily current/revision/fetch tables. Changed values append revisions; identical imports do not. Fetch/known-at times retain availability. These tables were introduced by migration 5; the central store is now schema 7. Market audit, indicator, archived account/decision and backtest records remain preserved.
 
 Initial missing native intervals are requested in the background. Recent successful refreshes fetch an overlapping tail instead of the whole horizon. Concurrent requests coalesce per symbol/interval. Open-session reconciliation uses bounded scheduling; closed-session reuse and retry throttles reduce repeated requests. The backend owns collection/reconciliation independently of browser tabs.
 
@@ -43,4 +43,4 @@ HTTP history returns revision watermarks and a backend-instance ID. `/ws/candles
 
 The former "no tests run" note described the original November 15 planning phase and is superseded. Dated checks now cover interval backfill/revisions, hourly fallback, cache preservation during source failure, initial/prefetched switches, stale-load rejection, chart identity, desktop/mobile UTC labels, reconnect and indexed scale. Actual cached Yahoo history was compared with SQLite/API/chart in earlier runs; the complete offline browser checks use constructed feeds and separate databases.
 
-The published application passed [GitHub Actions run 44980418264](https://github.com/Vinnyfio04/plunderers-port-app/actions/runs/44980418264), including the full offline suite. [Verification](verification.md) retains failures/corrections and distinguishes actual downloads from synthetic messages. A real regular-session Yahoo message traced end-to-end into the visible chart remains pending; no fresh provider request or live streaming demonstration was performed for this documentation refresh.
+Published main passed [GitHub Actions run 47589915688](https://github.com/Vinnyfio04/plunderers-port-app/actions/runs/47589915688), including the complete 19-group offline runner and evidence upload, verified December 5. [Verification](verification.md) preserves earlier downloads, constructed observations and failed corrections separately. The regular-session Yahoo source-chain gate remains pending; this documentation refresh makes no new provider request or live-streaming claim.

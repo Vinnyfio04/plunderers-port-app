@@ -1,5 +1,7 @@
 # AI-assisted interaction
 
+Reviewed December 5, 2026 against published `main` commit `3ee9219` (feature `bdc3611`). See [verification](verification.md) for dated observations; current changes are documentation only.
+
 The workstation includes typed Chat, chart-image interpretation and two-way Live API speech. These are required assignment capabilities. They use the existing provider integrations; no new model framework, package, database migration or worker was added.
 
 ## Context and usefulness
@@ -12,7 +14,7 @@ The private manual page account is excluded from all model context. No assistant
 
 ## Use it
 
-Open Chat and ask, for example, “What is the source age and why did the bot skip?” Rule questions use the rule tool. Explicit chart-assessment questions use the frozen image pipeline. Expand a message's tool record to inspect its facts. Saved decision/backtest IDs can be requested by name in a question; IDs are looked up through bounded backend readers. New chat starts separate conversation memory.
+Open Chat and ask, for example, “What is the source age and why did the bot skip?” Rule questions use the rule tool. Explicit chart-assessment questions use the frozen image pipeline. Expand a message's tool record to inspect its facts. Include a saved decision/backtest ID in a question to request that record; IDs are looked up through bounded backend readers. New chat starts separate conversation memory.
 
 Click the **microphone icon** in Chat's rounded composer to open **Live voice** options. Leave “Current workstation” selected or choose a saved decision, then click **Start voice**. Opening options alone requests no permission or provider session. Allow the browser microphone on localhost/HTTPS. Captions describe speech; the playback label/audio control separately describe received audio. If autoplay is blocked, press play. **End voice** (or the active composer microphone) finalizes the session and releases the microphone/connection. Active sessions keep their drawer visible. Permission errors, failed startup, disconnect and invalid provider responses are visible and clean up resources. Symbol/interval/mode/record changes end the call; merely closing the Workspace panel does not. The session has a five-minute application limit and no automatic paid reconnect. Provider close confirmation is distinguished from a close timeout.
 

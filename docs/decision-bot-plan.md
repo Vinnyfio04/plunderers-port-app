@@ -1,8 +1,8 @@
 # Decision API paper bot implementation plan
 
-Implementation was authorized by prompt 87 after this proposal. Current operating instructions and evidence boundaries are in [paper bot](paper-bot.md) and [verification](verification.md); the planning-stage authorization statements below describe prompt 86.
+Current status, December 5: implemented and integrated into published main `3ee9219`. The bot now lives under Indicators → Paper trading bot; the original Decision analysis placement below is historical. Implementation was authorized by prompt 87 after this proposal. Current operating instructions and evidence boundaries are in [paper bot](paper-bot.md) and [verification](verification.md); the planning-stage authorization statements below describe prompt 86.
 
-Prepared December 4, 2026 for `codex/decision-api-bot`, starting from main commit `f331cb4fe90c79d2328eb501090f6ffecfee21c5`. Branch creation and source equality were verified before preparing this plan. This is an implementation proposal; automatic execution remains disabled in the application.
+Prepared December 4, 2026 for `codex/decision-api-bot`, starting from main commit `f331cb4fe90c79d2328eb501090f6ffecfee21c5`. Branch creation and source equality were verified before preparing this plan. At proposal time, automatic execution was disabled; the original proposal below is preserved as history.
 
 The requested outcome is: “Connect the decision API to the trading simulation so that the application can act on checked decisions automatically. Explain how the SMA crossover and AI decision work together. Show the decision, its explanation, the action taken or skipped, and the resulting account state.”
 

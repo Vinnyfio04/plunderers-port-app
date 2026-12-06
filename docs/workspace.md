@@ -1,5 +1,7 @@
 # Workspace — Draft A
 
+Reviewed December 5, 2026 against published `main` commit `3ee9219` (feature `bdc3611`). See [verification](verification.md) for dated observations; current changes are documentation only.
+
 Chat uses approved layout A with the same parchment texture, brass/gold borders, serif type and dark teal as the rest of the workstation. The rounded composer contains the message field and three 44px icon controls: microphone, **?** and Send (up arrow). New chat is the compose icon beside the panel's close button. The conversation scrolls separately; the composer stays visible within the desktop viewport. On mobile the panel keeps a bounded conversation area above the chart.
 
 The **? Question suggestions** button opens six examples covering rules, source/feed age, Strategy activity, skipped actions, assessment and comparison. Selecting one fills/focuses the editable draft and closes the menu; only Send or Enter submits. Shift+Enter adds a line. Escape closes the menu and restores focus; outside click or leaving the menu also closes it. No selection itself calls a model.

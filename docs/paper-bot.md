@@ -1,5 +1,7 @@
 # Automated Strategy paper trading
 
+Reviewed December 5, 2026 against published `main` commit `3ee9219` (feature `bdc3611`). See [verification](verification.md) for dated observations; current changes are documentation only.
+
 The paper bot connects the existing Decision API checks to the persistent Strategy account. Start it explicitly in **Indicators → Paper trading bot**. On each new eligible completed candle, the open dashboard supplies a frozen chart image and numerical evidence, the analyst proposes an action, the reviewer checks it, and Python decides whether a simulated fill is permitted. Ordinary Ask about chart, Chat and voice remain advisory.
 
 The Strategy account is separate from the manual page account and all backtest/archive accounts. It starts with $100,000 when first explicitly created and preserves its cash/holdings through reload and restart. Start uses the existing balance; it does not reset it. Entry limits remain 100 whole shares per order and 1,000 per position, without shorting, margin or adding to a holding. Reset strategy account stops the bot, resets cash/holdings/P&L and retains historical outcomes.
