@@ -1,5 +1,7 @@
 # Part 4.1 requirements and current acceptance
 
+Separate AI-assisted-interaction update, December 5: grounded Strategy activity and the existing chart-image pipeline now accompany a real two-way Live API audio check that passed with synthetic microphone input, actual returned audio/captions and isolated constructed account facts. See [AI-assisted interaction](ai-assisted-interaction.md). This is distinct from physical microphone/speaker testing and does not close the regular-session Yahoo source-chain gate below.
+
 Reviewed November 29, 2026 against published application commit `a7e31e4`. The supplied requirements below remain the acceptance reference. CSV/constructed feeds, downloaded Yahoo bars and an actual live-source observation are separate kinds of evidence. [README](../README.md), [architecture](design-pipeline.md) and [verification log](verification.md) describe current operation and observed checks.
 
 ## Supplied requirements

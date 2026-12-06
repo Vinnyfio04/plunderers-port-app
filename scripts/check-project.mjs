@@ -20,6 +20,8 @@ const core = [
   ['decision-api', python, ['-B', '-m', 'backend.check_decision_api']],
   ['paper-bot', python, ['-B', '-m', 'backend.check_paper_bot']],
   ['bot-api', python, ['-B', '-m', 'backend.check_bot_api']],
+  ['workstation-context', python, ['-B', '-m', 'backend.check_workstation_context']],
+  ['voice-session', python, ['-B', '-m', 'backend.check_voice_session']],
   ['paper-session', python, ['-m', 'backend.check_paper_session']],
   ['page-account', process.execPath, ['--test', 'scripts/check-paper-session.mjs']],
   ['accounting', python, ['-m', 'backend.check_accounting']],
@@ -49,9 +51,9 @@ async function execute([name, command, args, cwd = root]) {
   const logFile = await fs.open(path.join(directory, `${name}.log`), 'w')
   const child = spawn(command, args, { cwd, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
   let expired = false, spawnError = null
-  // The full suite now includes an additional independently bounded 180s bot child.
+  // The full suite includes independently bounded 180s bot and voice children.
   // Keep every original operation/child deadline and the other group budgets intact.
-  const timeoutMs = (name === 'browser-full' ? 11 : 8) * 60 * 1000
+  const timeoutMs = (name === 'browser-full' ? 14 : 8) * 60 * 1000
   const timer = setTimeout(() => {
     expired = true
     // Only this check's process tree. Never touch a user's existing services.

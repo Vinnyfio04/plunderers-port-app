@@ -1,0 +1,54 @@
+{
+  "provenance": "Constructed native SQLite fixture, real Chrome button/keyboard operations; no Yahoo/model calls.",
+  "windows": [
+    10,
+    20,
+    30,
+    40,
+    50,
+    60,
+    70,
+    80,
+    90,
+    100,
+    110,
+    120,
+    130,
+    140,
+    150,
+    160,
+    170,
+    180,
+    190,
+    200
+  ],
+  "columns": 5,
+  "rows": 4,
+  "all_twenty_selected": true,
+  "sqlite_and_chart_match": true,
+  "completed_mean_values_match": true,
+  "mobile": {
+    "rows": [
+      5,
+      5,
+      5,
+      5
+    ],
+    "minWidth": 60.8125,
+    "minHeight": 48,
+    "overflow": false
+  },
+  "rapid_selections_queued": true,
+  "failed_add_and_delete_preserve_state": true,
+  "duplicate_window_removed": true,
+  "reload_persists": true,
+  "timeframe_race_isolated": true,
+  "replay_toggle_and_warmup": true,
+  "strategy_pair_cleared": true,
+  "historical_snapshot_unchanged": true,
+  "counts": {
+    "paper_orders": 0,
+    "paper_fills": 0,
+    "decision_records": 0
+  }
+}

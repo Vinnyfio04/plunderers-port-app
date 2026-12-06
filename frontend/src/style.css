@@ -340,7 +340,7 @@ h1, h2, h3, h4, p { margin-top: 0; }
 .indicator-dock > summary:hover { background: #f7f9fb; }
 .indicator-panel { padding: .15rem 1rem 1rem; border-top: 1px solid #e7eaee; }
 .compact-field, .paper-controls label, .fixture-price label { display: grid; gap: .3rem; color: #737d89; font-size: .67rem; font-weight: 750; letter-spacing: .03em; text-transform: uppercase; }
-.compact-field input, .paper-controls input, .fixture-price input, .voice-panel select {
+.compact-field input, .paper-controls input, .fixture-price input, .voice-panel select, .chat-form select {
   min-width: 0;
   width: 100%;
   padding: .5rem .55rem;
@@ -371,6 +371,7 @@ h1, h2, h3, h4, p { margin-top: 0; }
 .chat-tool-record p { display: grid; gap: .2rem; margin: .35rem 0; font-size: .67rem; }
 .chat-tool-record code { display: block; max-height: 220px; padding: .45rem; overflow: auto; border-radius: 4px; background: #1e2633; color: #e8edf5; font-size: .64rem; line-height: 1.45; white-space: pre-wrap; }
 .chat-form { display: grid; gap: .45rem; }
+.chat-form select { min-height: 44px; letter-spacing: 0; text-transform: none; font-size: .78rem; }
 .strategy-panel { padding: .2rem .85rem 1rem; }
 .strategy-panel h2 { font-size: .98rem; }
 .strategy-panel p { font-size: .74rem; line-height: 1.5; }
@@ -874,6 +875,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .paper-controls input,
 .fixture-price input,
 .voice-panel select,
+.chat-form select,
 .strategy-form select,
 .strategy-form input,
 .chat-form textarea,
@@ -1026,6 +1028,8 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   color: #392311; font: 700 .85rem/1.3 Georgia, Cambria, serif;
 }
 .workspace-tabs button[aria-selected="true"] { border-color: #68401d; background: #edc473; box-shadow: inset 0 -3px #68401d; }
+.workspace-tabs[aria-label="Indicator tools"], .workspace-tabs[aria-label="Market details tools"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.workspace-panel .indicator-setup-content > .strategy-panel { margin-top: .65rem; padding-top: .9rem; border-top: 1px solid var(--map-rule); }
 .workspace-view { min-width: 0; }
 .workspace-panel .indicator-dock { padding: 0; border: 0; background: transparent; }
 .workspace-panel .strategy-panel { padding: .25rem .85rem 1rem; border: 0; }
@@ -1055,6 +1059,8 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .workspace-panel .decision-preview { max-width: 100%; }
 .workspace-panel .detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 [data-testid="paper-bot"] { margin-top: 1rem; padding-top: .75rem; border-top: 1px solid var(--map-ink-soft); }
+.workspace-panel .paper-bot-panel { margin-top: 0; padding: .2rem .85rem 1rem; border-top: 0; }
+.paper-bot-panel > p { color: var(--map-ink); font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
 .bot-cycle { margin: .75rem 0; padding: .75rem; border: 1px solid var(--map-ink-soft); border-radius: 4px; background: var(--map-paper-pale); overflow-wrap: anywhere; }
 .workspace-panel .bot-cycle p, .bot-cycle li { color: var(--map-ink); font-size: .875rem; line-height: 1.5; margin: .5rem 0; }
 .bot-cycle small { display: block; color: var(--map-ink-soft); font-size: .78rem; line-height: 1.45; }
@@ -1089,6 +1095,51 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .workspace-panel .chat-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: center; }
 .workspace-panel .chat-heading > .feature-help { grid-column: 1 / -1; }
 .workspace-panel .chat-heading > .secondary-button { min-height: 42px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.workspace-panel-header-actions { display: flex; align-items: center; gap: .25rem; }
+/* Approved Chat layout A, using the existing chart-room parchment and brass palette. */
+.workspace-sidebar.workspace-panel.is-chat { display: flex; flex-direction: column; overflow: hidden; height: var(--chat-panel-height, calc(100dvh - 260px)); }
+.is-chat .workspace-panel-header { flex: none; }
+.is-chat > [data-workspace-menu="chat"] { display: flex; flex: 1; min-height: 0; }
+.workspace-panel .chat-panel { display: flex; flex-direction: column; width: 100%; min-height: 0; padding: .55rem .8rem .6rem; overflow-y: auto; }
+.workspace-panel .chat-heading { display: flex; flex: none; align-items: start; gap: .5rem; }
+.workspace-panel .chat-heading > .feature-help { flex: 1; }
+.workspace-panel .chat-heading h2 { font-size: .92rem; }
+.chat-heading > .state-badge { margin-top: .55rem; font-size: .65rem; }
+.workspace-panel .chat-messages { display: flex; flex-direction: column; flex: 1; min-height: 160px; max-height: none; margin: .6rem 0 .9rem; gap: 1rem; padding: .25rem .25rem .6rem; scrollbar-color: var(--map-brass) transparent; }
+.chat-messages:empty { min-height: 240px; }
+.workspace-panel .chat-message { flex: none; border: 0; padding: .65rem .7rem; font-size: .86rem; }
+.workspace-panel .chat-message p { font-size: .86rem; line-height: 1.6; white-space: pre-wrap; }
+.workspace-panel .chat-message-user { max-width: 90%; align-self: end; margin: 0; border: 1px solid var(--map-brass); border-radius: 16px 16px 4px 16px; background: rgba(213, 178, 113, .6); }
+.workspace-panel .chat-message-assistant { margin: 0 .5rem 0 0; padding-left: .2rem; background: transparent; }
+.chat-message > strong { color: var(--map-umber); font-size: .68rem; }
+.workspace-panel .chat-message .chat-context { font-size: .73rem; line-height: 1.5; }
+.chat-tool-record { border-top-color: var(--map-rule); }
+.chat-tool-record summary { color: var(--map-ink-soft); min-height: 36px; line-height: 1.5; }
+.workspace-panel .chat-form { flex: none; gap: .1rem; padding: .5rem; border: 1px solid var(--map-brass); border-radius: 18px; background: rgba(255, 239, 199, .8); box-shadow: inset 0 1px 5px rgba(65, 37, 18, .12); }
+.workspace-panel .chat-form textarea { min-height: 64px; max-height: 140px; padding: .45rem .5rem; border: 0; border-radius: 10px; background: transparent; box-shadow: none; font-size: .88rem; resize: vertical; }
+.chat-composer-actions { display: flex; align-items: center; gap: .35rem; }
+.chat-icon-button { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 10px; border: 1px solid transparent; border-radius: 50%; color: var(--map-umber); background: transparent; cursor: pointer; }
+.chat-icon-button svg { width: 22px; height: 22px; }
+.chat-icon-button:hover:not(:disabled), .chat-icon-button[aria-expanded="true"] { background: var(--map-paper-light); border-color: var(--map-brass); }
+.chat-icon-button:disabled { opacity: .45; cursor: default; }
+.chat-icon-button.is-recording { color: #8b2f20; background: #edc6ad; border-color: #8c3c2d; }
+.chat-icon-button.chat-send-button { margin-left: auto; color: #fff1c9; background: #164b58; border-color: var(--map-brass); box-shadow: inset 0 -2px #0b2f39; }
+.chat-icon-button.chat-send-button:hover:not(:disabled) { background: #326570; }
+.workspace-panel .chat-footer-note { flex: none; margin: .4rem 0 0; text-align: center; color: var(--map-ink-soft); font-size: .68rem; }
+.chat-suggestions { position: relative; }
+.chat-suggestions-panel { position: absolute; z-index: 4; bottom: calc(100% + .65rem); left: -50px; width: min(310px, calc(100vw - 100px)); max-height: min(340px, 45dvh); overflow-y: auto; padding: .7rem; border: 1px solid var(--map-brass); border-radius: 12px; color: var(--map-ink); background: var(--map-paper-pale) url('./assets/parchment-map-texture.jpg') center / 860px; box-shadow: 0 5px 14px var(--map-shadow); }
+.chat-suggestions-panel > strong { display: block; margin: .15rem .35rem .4rem; font-size: .85rem; }
+.chat-suggestions-panel > button { display: block; width: 100%; min-height: 44px; padding: .5rem .4rem; border: 0; border-radius: 5px; text-align: left; font-size: .82rem; color: var(--map-ink); background: transparent; }
+.chat-suggestions-panel > button:hover { background: var(--map-paper-light); }
+.workspace-panel .chat-panel.has-voice .chat-messages { min-height: 0; }
+.workspace-panel .chat-panel .voice-panel { flex: none; min-height: 0; max-height: min(280px, 35dvh); overflow-y: auto; margin: 0 0 .7rem; padding: .65rem; border: 1px solid var(--map-brass); border-radius: 12px; background-color: var(--map-paper-light); }
+@media (max-width: 850px) {
+  .workspace-sidebar.workspace-panel.is-chat { height: auto; min-height: 550px; max-height: none; }
+  .workspace-panel .chat-panel { min-height: 480px; }
+  .workspace-panel .chat-messages { flex: none; min-height: 160px; max-height: 45dvh; }
+  .workspace-panel .chat-messages:empty { flex: 1; }
+}
 .workspace-panel .inspector-heading { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
 .workspace-panel .minute-picker select { width: 100%; min-width: 0; }
 .workspace-panel [data-feature-help="feed-status"] { width: auto; margin: .5rem .85rem 0; }

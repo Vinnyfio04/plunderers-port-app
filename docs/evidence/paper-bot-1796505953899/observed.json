@@ -1,0 +1,282 @@
+{
+  "provenance": "Constructed native SQLite source receipts and stubbed models; no real Yahoo/model claim",
+  "buy": {
+    "status": "filled",
+    "action": "buy",
+    "blocking_reasons": [],
+    "account_before": {
+      "account_id": "strategy_a302378d93af48e79f29b9cebb75c956",
+      "version": 1,
+      "name": "Strategy paper account",
+      "symbol": "AAPL",
+      "cash_cents": 10000000,
+      "cash": 100000,
+      "buying_power_cents": 10000000,
+      "reserved_cash_cents": 0,
+      "shares": 0,
+      "cost_basis_cents": 0,
+      "average_cost": null,
+      "realized_pnl_cents": 0,
+      "order_count": 0,
+      "pending_orders": [],
+      "max_order_shares": 100,
+      "max_position_shares": 1000,
+      "observed_at": "2026-12-05T21:25:40.828871Z",
+      "state_updated_at": "2026-12-05T21:25:38.853667Z",
+      "execution_enabled": false
+    },
+    "account_after": {
+      "account_id": "strategy_a302378d93af48e79f29b9cebb75c956",
+      "version": 2,
+      "name": "Strategy paper account",
+      "symbol": "AAPL",
+      "cash_cents": 9952000,
+      "cash": 99520,
+      "buying_power_cents": 9952000,
+      "reserved_cash_cents": 0,
+      "shares": 4,
+      "cost_basis_cents": 48000,
+      "average_cost": 120,
+      "realized_pnl_cents": 0,
+      "order_count": 0,
+      "pending_orders": [],
+      "max_order_shares": 100,
+      "max_position_shares": 1000,
+      "observed_at": "2026-12-05T21:25:40.829569Z",
+      "state_updated_at": "2026-12-05T21:25:40.829141Z",
+      "execution_enabled": false
+    },
+    "fill": {
+      "price": 120,
+      "source": "Yahoo WebSocket observations",
+      "price_time": "2026-11-09T18:10:00+00:00",
+      "source_time": "2026-11-09T18:10:50Z",
+      "receipt_time": "2026-11-09T18:11:01Z",
+      "receipt_id": 3,
+      "observation_id": 3,
+      "quantity": 4,
+      "side": "buy",
+      "execution_time": "2026-12-05T21:25:40.829503Z"
+    },
+    "cycle_id": "bot_ef9ede7e3bae4e7695efcf5339abb57c",
+    "source": "TEST DATA — continuous browser fixture",
+    "source_time": "2026-11-09T18:10:50Z",
+    "explanation": {
+      "summary": "Buy supported by the completed-candle strategy and reviewer checks.",
+      "evidence": [
+        "AAPL 1m through 2026-11-09T18:10:00Z UTC.",
+        "Fast SMA 100.000000 → 102.000000; slow SMA 100.000000 → 101.000000. Crossover: upward.",
+        "Strategy account v1: $100000.00 available, 0 shares; configured entry 4 shares costs an estimated $480.00."
+      ],
+      "reasons": [],
+      "basis": "Application explanation from recorded facts and checks; not hidden model reasoning.",
+      "uncertainty": [
+        "A chart/strategy match does not establish future profitability.",
+        "Simulation uses stored last prices, not executable bid/ask quotes."
+      ]
+    },
+    "assessment_status": "passed",
+    "analyst_status": "completed",
+    "reviewer_status": "completed",
+    "cutoff": "2026-11-09T18:10:00Z",
+    "data_kind": "test",
+    "valuation": {
+      "average_cost_cents": 12000,
+      "realized_cents": 0,
+      "unrealized_cents": 0,
+      "total_pnl_cents": 0,
+      "market_value_cents": 48000,
+      "valuation_available": true,
+      "equity_cents": 10000000
+    }
+  },
+  "close": {
+    "status": "filled",
+    "action": "close",
+    "blocking_reasons": [],
+    "account_before": {
+      "account_id": "strategy_a302378d93af48e79f29b9cebb75c956",
+      "version": 2,
+      "name": "Strategy paper account",
+      "symbol": "AAPL",
+      "cash_cents": 9952000,
+      "cash": 99520,
+      "buying_power_cents": 9952000,
+      "reserved_cash_cents": 0,
+      "shares": 4,
+      "cost_basis_cents": 48000,
+      "average_cost": 120,
+      "realized_pnl_cents": 0,
+      "order_count": 0,
+      "pending_orders": [],
+      "max_order_shares": 100,
+      "max_position_shares": 1000,
+      "observed_at": "2026-12-05T21:25:42.557110Z",
+      "state_updated_at": "2026-12-05T21:25:40.829141Z",
+      "execution_enabled": false
+    },
+    "account_after": {
+      "account_id": "strategy_a302378d93af48e79f29b9cebb75c956",
+      "version": 3,
+      "name": "Strategy paper account",
+      "symbol": "AAPL",
+      "cash_cents": 9976000,
+      "cash": 99760,
+      "buying_power_cents": 9976000,
+      "reserved_cash_cents": 0,
+      "shares": 0,
+      "cost_basis_cents": 0,
+      "average_cost": null,
+      "realized_pnl_cents": -24000,
+      "order_count": 0,
+      "pending_orders": [],
+      "max_order_shares": 100,
+      "max_position_shares": 1000,
+      "observed_at": "2026-12-05T21:25:42.557624Z",
+      "state_updated_at": "2026-12-05T21:25:42.557358Z",
+      "execution_enabled": false
+    },
+    "fill": {
+      "price": 60,
+      "source": "Yahoo WebSocket observations",
+      "price_time": "2026-11-09T18:11:00+00:00",
+      "source_time": "2026-11-09T18:11:50Z",
+      "receipt_time": "2026-11-09T18:12:01Z",
+      "receipt_id": 5,
+      "observation_id": 4,
+      "quantity": 4,
+      "side": "sell",
+      "execution_time": "2026-12-05T21:25:42.557513Z"
+    },
+    "cycle_id": "bot_77a23d0eb75544f28209724532b0f1ca",
+    "source": "TEST DATA — continuous browser fixture",
+    "source_time": "2026-11-09T18:11:50Z",
+    "explanation": {
+      "summary": "Close supported by the completed-candle strategy and reviewer checks.",
+      "evidence": [
+        "AAPL 1m through 2026-11-09T18:11:00Z UTC.",
+        "Fast SMA 102.000000 → 98.000000; slow SMA 101.000000 → 99.000000. Crossover: downward.",
+        "Strategy account v2: $99520.00 available, 4 shares; configured entry 4 shares costs an estimated $240.00.",
+        "Downward exit: close all 4 held shares; proceeds are an estimate only."
+      ],
+      "reasons": [],
+      "basis": "Application explanation from recorded facts and checks; not hidden model reasoning.",
+      "uncertainty": [
+        "A chart/strategy match does not establish future profitability.",
+        "Simulation uses stored last prices, not executable bid/ask quotes."
+      ]
+    },
+    "assessment_status": "passed",
+    "analyst_status": "completed",
+    "reviewer_status": "completed",
+    "cutoff": "2026-11-09T18:11:00Z",
+    "data_kind": "test",
+    "valuation": {
+      "average_cost_cents": null,
+      "realized_cents": -24000,
+      "unrealized_cents": 0,
+      "total_pnl_cents": -24000,
+      "market_value_cents": 0,
+      "valuation_available": true,
+      "equity_cents": 9976000
+    }
+  },
+  "skipped": {
+    "status": "skipped",
+    "action": null,
+    "blocking_reasons": [
+      "assessment_not_approved"
+    ],
+    "account_before": {
+      "account_id": "strategy_a302378d93af48e79f29b9cebb75c956",
+      "version": 3,
+      "name": "Strategy paper account",
+      "symbol": "AAPL",
+      "cash_cents": 9976000,
+      "cash": 99760,
+      "buying_power_cents": 9976000,
+      "reserved_cash_cents": 0,
+      "shares": 0,
+      "cost_basis_cents": 0,
+      "average_cost": null,
+      "realized_pnl_cents": -24000,
+      "order_count": 0,
+      "pending_orders": [],
+      "max_order_shares": 100,
+      "max_position_shares": 1000,
+      "observed_at": "2026-12-05T21:25:46.045129Z",
+      "state_updated_at": "2026-12-05T21:25:42.557358Z",
+      "execution_enabled": false
+    },
+    "account_after": {
+      "account_id": "strategy_a302378d93af48e79f29b9cebb75c956",
+      "version": 3,
+      "name": "Strategy paper account",
+      "symbol": "AAPL",
+      "cash_cents": 9976000,
+      "cash": 99760,
+      "buying_power_cents": 9976000,
+      "reserved_cash_cents": 0,
+      "shares": 0,
+      "cost_basis_cents": 0,
+      "average_cost": null,
+      "realized_pnl_cents": -24000,
+      "order_count": 0,
+      "pending_orders": [],
+      "max_order_shares": 100,
+      "max_position_shares": 1000,
+      "observed_at": "2026-12-05T21:25:46.045129Z",
+      "state_updated_at": "2026-12-05T21:25:42.557358Z",
+      "execution_enabled": false
+    },
+    "fill": null,
+    "cycle_id": "bot_306f31f71a0b4931973a4d7e43809da4",
+    "source": "TEST DATA — continuous browser fixture",
+    "source_time": "2026-11-09T18:13:50Z",
+    "explanation": {
+      "summary": "Unavailable proposal is not approved: Missing named answers: action, crossover, evidence. The visible chart was not judged sufficient evidence. Analyst call failed: Decision provider returned HTTP 503. Reviewer skipped because the analyst reply was invalid. Analyst action is missing or invalid. Reviewer verdict: missing; Python observed 0 shares, cash 99760.0, price 200, and upward crossover.",
+      "evidence": [
+        "AAPL 1m through 2026-11-09T18:13:00Z UTC.",
+        "Fast SMA 98.000000 → 108.000000; slow SMA 99.000000 → 104.000000. Crossover: upward.",
+        "Strategy account v3: $99760.00 available, 0 shares; configured entry 4 shares costs an estimated $800.00."
+      ],
+      "reasons": [
+        "Missing named answers: action, crossover, evidence.",
+        "The visible chart was not judged sufficient evidence.",
+        "Analyst call failed: Decision provider returned HTTP 503.",
+        "Reviewer skipped because the analyst reply was invalid.",
+        "Analyst action is missing or invalid.",
+        "Reviewer verdict: missing; Python observed 0 shares, cash 99760.0, price 200, and upward crossover."
+      ],
+      "basis": "Application explanation from recorded facts and checks; not hidden model reasoning.",
+      "uncertainty": [
+        "A chart/strategy match does not establish future profitability.",
+        "Simulation uses stored last prices, not executable bid/ask quotes."
+      ]
+    },
+    "assessment_status": "unavailable",
+    "analyst_status": "failed",
+    "reviewer_status": "not_run",
+    "cutoff": "2026-11-09T18:13:00Z",
+    "data_kind": "test",
+    "valuation": {
+      "average_cost_cents": null,
+      "realized_cents": -24000,
+      "unrealized_cents": 0,
+      "total_pnl_cents": -24000,
+      "market_value_cents": 0,
+      "valuation_available": true,
+      "equity_cents": 9976000
+    }
+  },
+  "stored": {
+    "cycles": 5,
+    "decisions": 4,
+    "legacy_fills": 0,
+    "cash": 9976000
+  },
+  "provider_calls": 7,
+  "restart_stopped": true,
+  "late_status_guard": true,
+  "manual_cash": 100000
+}

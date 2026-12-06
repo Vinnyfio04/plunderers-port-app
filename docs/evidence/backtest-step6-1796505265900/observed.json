@@ -1,0 +1,103 @@
+{
+  "provenance": "Constructed BTST bars in a disposable MARKET_DATABASE; no Yahoo or model request.",
+  "checks": [
+    {
+      "check": "Known example: UI / API / SQLite agree",
+      "run_id": "sim_b7300eab18584a6d896dc432689496b5",
+      "summary": {
+        "cash": 1040,
+        "decisions": 6,
+        "equity": 1040,
+        "fills": 2,
+        "initial_cash": 1000,
+        "pending": 0,
+        "realized": 40,
+        "rejected": 0,
+        "return_percent": 4.0000000000000036,
+        "shares": 0,
+        "total_pnl": 40,
+        "trading_bars": 6,
+        "unrealized": 0,
+        "warmup_bars": 0
+      },
+      "orders": [
+        {
+          "action": "buy",
+          "fill": {
+            "event_id": "open:2026-11-09T14:34:00Z",
+            "execution_time": "2026-11-09T14:34:00Z",
+            "price": 100,
+            "sequence": 5,
+            "source": "bar_open"
+          },
+          "order_id": 1,
+          "quantity": 4,
+          "rejection_reason": null,
+          "request_id": "decision:2026-11-09T14:33:00Z",
+          "run_id": "sim_b7300eab18584a6d896dc432689496b5",
+          "side": "buy",
+          "status": "filled",
+          "submission_sequence": 4,
+          "submitted_at": "2026-11-09T14:34:00Z",
+          "symbol": "BTST"
+        },
+        {
+          "action": "close",
+          "fill": {
+            "event_id": "open:2026-11-09T14:35:00Z",
+            "execution_time": "2026-11-09T14:35:00Z",
+            "price": 110,
+            "sequence": 6,
+            "source": "bar_open"
+          },
+          "order_id": 2,
+          "quantity": 4,
+          "rejection_reason": null,
+          "request_id": "decision:2026-11-09T14:34:00Z",
+          "run_id": "sim_b7300eab18584a6d896dc432689496b5",
+          "side": "sell",
+          "status": "filled",
+          "submission_sequence": 5,
+          "submitted_at": "2026-11-09T14:35:00Z",
+          "symbol": "BTST"
+        }
+      ]
+    },
+    {
+      "check": "Pending end order remains unfilled",
+      "run_id": "sim_2aa4a63a060f4abda1a4973024de0ec6"
+    },
+    {
+      "check": "Reopen and rerun saved data",
+      "run_id": "sim_49662ac94324432da503afb89b8809ee",
+      "result_hash": "4f64f20605152f371b1284c22e34359224106e4a3ed8f46c71ec48569f104737",
+      "dataset_hash": "b10398d2f7cb2ea4b21569440aa0be830b5fad0e1513574924ed04563145b811"
+    },
+    {
+      "check": "Lost response after persistence retries the same request ID, no duplicate saved run",
+      "run_id": "sim_5f2d62733dad4acfb6471d6562b12818"
+    },
+    {
+      "check": "Second audit pages show the saved chronological decision/equity records",
+      "run_id": "sim_d5fc31c1cf36401da8f472fdf51b8dde",
+      "decisions": 56,
+      "equity_events": 58
+    },
+    {
+      "check": "Next-open gap fails cash gate; rejected order is not counted as a fill",
+      "run_id": "sim_9e07ca9dacac4bb980a2bb13681a5c7a"
+    },
+    {
+      "check": "Invalid SMA pair and recorded mode without original arrivals report errors, retain earlier result; recorded UI restricts interval to 1m"
+    },
+    {
+      "check": "422 empty history and constructed 503 leave selected run unchanged"
+    },
+    {
+      "check": "Delayed saved-run response stays tied to BTST / 1m while market chart switches; live account unchanged"
+    },
+    {
+      "check": "Complete saved run and IDs survive real backend restart/browser reload; mobile result fits 390px"
+    }
+  ]
+}

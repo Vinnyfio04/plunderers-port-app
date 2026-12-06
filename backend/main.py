@@ -52,6 +52,7 @@ from backend.backtest_store import BacktestStore, RequestConflict, load_dataset
 from backend.decision_state import DecisionConflict
 from backend.decision_policy import digest, current_validity, evidence_explanation, execution_context, sma_setup, DecisionSetupRequired
 from backend.paper_bot import PaperBot, market_blockers, stamp as bot_stamp
+from backend.workstation_context import workstation_context, selection_context
 
 
 DATABASE_PATH = database_path()
@@ -763,7 +764,10 @@ async def workstation_chat(payload: dict[str, Any] = Body(...)) -> dict[str, Any
         if chart.get("data_mode") not in ("live", "replay"):
             raise HTTPException(status_code=422, detail="Captured chart data mode must be live or replay.")
     try:
-        return await run_chat(message, chart, create_decision, payload.get("conversation_id"))
+        selection=selection_context(payload.get('selection') or dict(symbol=(chart or {}).get('symbol','AAPL'),timeframe=(chart or {}).get('timeframe','1m'),data_mode=(chart or {}).get('data_mode','live')))
+        def inspect(decision_id=None,backtest_id=None):
+            return assistant_context(dict(selection, **{key:value for key,value in dict(decision_id=decision_id,backtest_id=backtest_id).items() if value is not None}))
+        return await run_chat(message, chart, create_decision, payload.get("conversation_id"),inspect)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     except TimeoutError as error:
@@ -772,14 +776,28 @@ async def workstation_chat(payload: dict[str, Any] = Body(...)) -> dict[str, Any
         raise HTTPException(status_code=502, detail="The assistant service failed. Check the backend provider configuration and retry.") from error
 
 
+def assistant_context(selection):
+    selection=selection_context(selection)
+    history=history_result(selection['timeframe'],limit=1) if selection['data_mode']=='live' else {}
+    latest=history.get('latest_source_time')
+    age=max(0,(datetime.now(timezone.utc)-datetime.fromisoformat(latest.replace('Z','+00:00'))).total_seconds()) if latest else None
+    market=dict(source=history.get('source','Replay selection; current Live data excluded'),data_kind=history.get('data_kind'),
+                latest_candle=(history.get('candles') or [None])[-1],source_time=latest,source_age_seconds=age,
+                session=history.get('market'),feed_status=candle_hub.feed_status.get(selection['symbol'],'disabled' if not LIVE_FEED_ENABLED else 'connecting'))
+    return workstation_context(DATABASE_PATH,selection,market)
+
+
 @app.post("/api/voice-sessions", status_code=201)
 def start_voice_session(payload: dict[str, Any] = Body(...)) -> dict[str, str]:
     decision_id = payload.get("decision_id")
-    if not isinstance(decision_id, str) or not decision_id.startswith("dec_"):
-        raise HTTPException(status_code=422, detail="Select a saved decision before starting voice.")
+    if decision_id is not None and (not isinstance(decision_id, str) or not decision_id.startswith("dec_")):
+        raise HTTPException(status_code=422, detail="Invalid saved decision selection.")
     try:
-        summary = decision_summary(DATABASE_PATH, decision_id)
-        return create_live_session(payload.get("offer_sdp"), summary)
+        selection=selection_context(payload.get('selection'))
+        if decision_id:
+            selection['decision_id']=decision_id
+        summary = assistant_context(selection)
+        return dict(**create_live_session(payload.get("offer_sdp"), summary),context_as_of=summary['as_of'])
     except KeyError as error:
         raise HTTPException(status_code=404, detail="Selected decision was not found.") from error
     except ValueError as error:

@@ -1,0 +1,180 @@
+{
+  "provenance": "Constructed offline UI fixture; no provider or trading action",
+  "features": [
+    {
+      "id": "indicator-setup",
+      "width": 40,
+      "height": 40,
+      "inFlow": true,
+      "contained": true,
+      "keyboard": true,
+      "outside_close": true
+    },
+    {
+      "id": "sma-strategy",
+      "width": 40,
+      "height": 40,
+      "inFlow": true,
+      "contained": true,
+      "keyboard": true,
+      "outside_close": true
+    },
+    {
+      "id": "decision-analysis",
+      "width": 40,
+      "height": 40,
+      "inFlow": true,
+      "contained": true,
+      "keyboard": true,
+      "outside_close": true
+    },
+    {
+      "id": "paper-bot",
+      "width": 40,
+      "height": 40,
+      "inFlow": true,
+      "contained": true,
+      "keyboard": true,
+      "outside_close": true
+    },
+    {
+      "id": "backtesting",
+      "width": 40,
+      "height": 40,
+      "inFlow": true,
+      "contained": true,
+      "keyboard": true,
+      "outside_close": true
+    },
+    {
+      "id": "paper-trading",
+      "width": 40,
+      "height": 40,
+      "inFlow": true,
+      "contained": true,
+      "keyboard": true,
+      "outside_close": true
+    },
+    {
+      "id": "inspect-candle",
+      "width": 40,
+      "height": 40,
+      "inFlow": true,
+      "contained": true,
+      "keyboard": true,
+      "outside_close": true
+    },
+    {
+      "id": "feed-status",
+      "width": 40,
+      "height": 40,
+      "inFlow": true,
+      "contained": true,
+      "keyboard": true,
+      "outside_close": true
+    },
+    {
+      "id": "chat",
+      "width": 40,
+      "height": 40,
+      "inFlow": true,
+      "contained": true,
+      "keyboard": true,
+      "outside_close": true
+    },
+    {
+      "id": "saved-decision-voice",
+      "width": 40,
+      "height": 40,
+      "inFlow": true,
+      "contained": true,
+      "keyboard": true,
+      "outside_close": true
+    }
+  ],
+  "controls": {
+    "fast": {
+      "x": 951.203125,
+      "y": 483.90625,
+      "width": 180.609375,
+      "height": 42,
+      "right": 1131.8125
+    },
+    "slow": {
+      "x": 1141.40625,
+      "y": 483.90625,
+      "width": 180.609375,
+      "height": 42,
+      "right": 1322.015625
+    },
+    "size": {
+      "x": 951.203125,
+      "y": 555.890625,
+      "width": 370.8125,
+      "height": 42,
+      "right": 1322.015625
+    },
+    "apply": {
+      "x": 951.203125,
+      "y": 607.484375,
+      "width": 370.8125,
+      "height": 36,
+      "right": 1322.015625
+    }
+  },
+  "composer": [
+    {
+      "width": 44,
+      "height": 44,
+      "y": 808.015625,
+      "color": "rgb(83, 53, 29)"
+    },
+    {
+      "width": 44,
+      "height": 44,
+      "y": 808.015625,
+      "color": "rgb(83, 53, 29)"
+    },
+    {
+      "width": 44,
+      "height": 44,
+      "y": 808.015625,
+      "color": "rgb(255, 241, 201)"
+    }
+  ],
+  "suggestions": [
+    {
+      "label": "SMA crossover rules",
+      "question": "Explain the SMA crossover rules."
+    },
+    {
+      "label": "Source age and feed status",
+      "question": "What is the source age and feed status?"
+    },
+    {
+      "label": "Strategy balance and bot activity",
+      "question": "What is the current Strategy balance and recent bot activity?"
+    },
+    {
+      "label": "Why did the bot skip?",
+      "question": "Why did the latest bot action get skipped?"
+    },
+    {
+      "label": "Assess this chart",
+      "question": "Assess the chart currently on screen."
+    },
+    {
+      "label": "Compare chart assessments",
+      "question": "Assess this chart and compare it with the previous assessment."
+    }
+  ],
+  "native_suggestion_prefill": true,
+  "suggestions_escape_outside": true,
+  "voice_drawer_toggle": true,
+  "pirate_typography_preserved": true,
+  "selection_does_not_send": true,
+  "mobile_no_overflow": true,
+  "drafts_preserved": true,
+  "chart_preserved": true,
+  "model_calls": 0
+}

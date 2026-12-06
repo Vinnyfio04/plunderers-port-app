@@ -18,12 +18,18 @@ export async function workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButt
     assert.equal(await evaluate(`document.querySelectorAll('.workspace-menu-button[aria-expanded="true"]').length`),1)
   }
   await clickButton('Indicators')
-  for (const [tab,selector] of [['Indicator setup','.sma-grid'],['SMA strategy','.strategy-form'],['Decision analysis','.decision-panel'],['Backtesting','.backtest-form']]) {
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('[aria-label="Indicator tools"] [role="tab"]')].map(b=>b.textContent.trim())`),['Indicator setup','Decision analysis','Paper trading bot'])
+  for (const [tab,selector] of [['Indicator setup','.sma-grid'],['Decision analysis','.decision-panel'],['Paper trading bot','.paper-bot-panel']]) {
     await clickButton(tab)
     await waitFor(()=>visible(selector),`${tab} visible`)
     assert.equal(await evaluate(`document.querySelectorAll('[data-workspace-menu="indicators"][role="tabpanel"]:not([hidden])').length`),1)
   }
-  await evaluate(`document.querySelector('#workspace-tab-indicators-backtesting').focus()`)
+  await clickButton('Indicator setup')
+  assert.equal(await visible('.strategy-form'),true,'strategy functions share Indicator setup')
+  assert.equal(await evaluate(`(()=>{const grid=document.querySelector('.sma-grid'),strategy=document.querySelector('.strategy-panel');return document.querySelectorAll('.strategy-form').length===1 && grid.closest('[role="tabpanel"]')===strategy.closest('[role="tabpanel"]') && strategy.getBoundingClientRect().top>=grid.getBoundingClientRect().bottom})()`),true,'one strategy form follows moving-average grid in the same tab')
+  assert.equal(await evaluate(`document.querySelectorAll('[data-testid="paper-bot"]').length===1 && document.querySelector('[data-testid="paper-bot"]').closest('[role="tabpanel"]').id==='workspace-view-indicators-bot' && !document.querySelector('.decision-panel [data-testid="paper-bot"]')`),true,'bot has one dedicated Indicators tab')
+  await clickButton('Paper trading bot')
+  await evaluate(`document.querySelector('#workspace-tab-indicators-bot').focus()`)
   await pageCdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowLeft',code:'ArrowLeft',windowsVirtualKeyCode:37})
   await waitFor(()=>visible('.decision-panel'),'arrow-key tab navigation')
   await pageCdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27})
@@ -37,6 +43,13 @@ export async function workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButt
   const drafts = [['Strategy order size','3'],['Paper share quantity','7'],['Chat message','Retained chat draft']]
   await clickButton('Backtesting')
   await waitFor(()=>visible('[aria-label="Backtest Ticker"]'),'backtest draft exists')
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('[aria-label="Market details tools"] [role="tab"]')].map(b=>b.textContent.trim())`),['Inspect candle','Feed status','Backtesting'])
+  assert.equal(await evaluate(`document.querySelectorAll('.backtest-workspace').length===1 && document.querySelector('.backtest-workspace').closest('[role="tabpanel"]').id==='workspace-view-details-backtesting'`),true,'Backtesting has one mounted Market details panel')
+  await evaluate(`document.querySelector('#workspace-tab-details-backtesting').focus()`)
+  await pageCdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowLeft',code:'ArrowLeft',windowsVirtualKeyCode:37})
+  await waitFor(()=>visible('.feed-panel'),'Market details arrow-key navigation')
+  await pageCdp.send('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39})
+  await waitFor(()=>visible('.backtest-form'),'Market details returns to Backtesting')
   await fill('[aria-label="Backtest Ticker"]','KEEP')
   await evaluate(`window.__workspaceBacktestInput=document.querySelector('[aria-label="Backtest Ticker"]')`)
   for (const [label,text] of drafts) await fill(`[aria-label="${label}"]`,text)

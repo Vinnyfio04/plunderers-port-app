@@ -1,0 +1,21 @@
+{
+  "provenance": "Real Live API, synthetic prerecorded microphone, isolated constructed Strategy activity; physical devices untested",
+  "passed": true,
+  "provider": "Actual OpenAI Live API",
+  "model": "gpt-live-1",
+  "attempt": 1,
+  "second_attempt_used": false,
+  "input_caption": "What is the current strategy cash balanceWhy was the latest bot action skipped",
+  "output_caption": "The Strategy paper account shows ninety-nine thousand five hundred and twenty dollars in cash.It was skipped because the source receipt was stale,",
+  "pre_close_media": {
+    "sent": 20948,
+    "received": 57605,
+    "peak": 0.5072481632232666,
+    "audioTime": 13.347511,
+    "time_to_first_audio_ms": 8057.700000047684,
+    "liveTracks": 1
+  },
+  "post_close_checks": "The successful checker subsequently asserted session.closed, all synthetic input tracks ended, all app peers closed, and unchanged SQLite record counts. Pre-close liveTracks=1 is expected.",
+  "audio_sha256": "7d33704f70910f9a166454a7f4ef159ecf5bc4aad693d2221c6dbfaf061a901c",
+  "physical_devices_tested": false
+}

@@ -1,5 +1,23 @@
 # Prompt archive
 
+Prompt 100 authorizes committing/pushing the completed AI interaction and Workspace changes, then switching to main, merging the feature and pushing main with remote verification.
+
+Prompt 99 moves Backtesting into Market details and replaces its former Indicators tab with Paper trading bot, preserving the existing forms, sessions, outcomes and theme.
+
+Prompt 98 combines SMA strategy with Indicator setup beneath the moving-average grid and removes its separate tab, retaining the existing strategy behavior and pirate theme.
+
+Prompt 97 approves layout A and implements its compact Chat composer with the application's existing pirate theme. Preserve Chat/vision/voice behavior and verify browser interactions before completion.
+
+Prompt 96 drafts two modern Chat layouts for approval, with message entry, microphone, question suggestions and Send. Standalone visual previews only; dashboard implementation is not authorized yet.
+
+Prompt 95 adds a compact Question Suggestion dropdown that fills an editable Chat draft with supported example questions; it never sends automatically.
+
+Prompt 94 declutters Chat by using the existing ⓘ disclosures for instructions and saved voice details, removing the welcome description, and hiding idle-only audio clutter while preserving real messages and active controls/status.
+
+Prompt 93 approves implementing the AI-assisted-interaction plan with sequential verification/correction/retest and a separate report of the actual real two-way speech result. Changes remain uncommitted for student review.
+
+Prompt 92 assesses existing chat, chart vision and live speech and records an approval-gated AI-assisted-interaction plan, including real API audio verification without student hardware and explicit evidence limits. No implementation is authorized yet.
+
 Prompt 91 approves committing/pushing the reviewed Decision API paper bot and UI improvements, then merging the feature into main and pushing main, with remote synchronization checks.
 
 Prompt 90 moves chart history/loading/session details into Market details → Feed status and adds an exchange-status label beside the chart title (red Market Closed, green Market Open).

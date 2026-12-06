@@ -1,0 +1,32 @@
+{
+  "provenance": "Offline native WebRTC peers and generated audio, provider/captions controlled; not real provider evidence",
+  "passed": true,
+  "stats": {
+    "sent": 9752,
+    "received": 7903,
+    "peak": 0.060577392578125,
+    "audioTime": 0.918377,
+    "time_to_first_audio_ms": 5335.799999952316,
+    "events": [
+      {
+        "type": "session.started",
+        "at": 6941.099999904633
+      },
+      {
+        "type": "session.input_transcript.delta",
+        "delta": "What is the Strategy cash?",
+        "start_ms": 0,
+        "end_ms": 1000,
+        "at": 6950.599999904633
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": "The Strategy account has 99520 dollars.",
+        "start_ms": 1000,
+        "end_ms": 3000,
+        "at": 6959.299999952316
+      }
+    ],
+    "liveTracks": 1
+  }
+}

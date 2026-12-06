@@ -8,6 +8,8 @@ Reviewed November 29, 2026 against `paper-trading-refinement`, application commi
 - [SMA strategy and backtesting](strategy-workstation.md): definitions, execution assumptions, accounting and interpretation of results.
 - [Decision API](decision-api.md): actual separate Strategy account, frozen evidence, explanations, request recovery and advisory-only execution boundary.
 - [Automatic paper bot](paper-bot.md): explicit Start/Stop, completed-candle assessments, checked Strategy fills, saved outcomes/P&L and deterministic test instructions.
+- [AI-assisted interaction plan](ai-assisted-interaction-plan.md): current chat/vision/voice assessment, context contracts and approval-gated implementation/real-audio verification plan.
+- [AI-assisted interaction](ai-assisted-interaction.md): implemented context/controls, grounded Strategy activity, native WebRTC checks and actual two-way Live API audio evidence.
 - [Manual paper trading](paper-trading.md): $100,000 page account, transactions, average-entry line and refresh reset.
 - [Chart history ranges](history-windows.md): configured horizons, paging, cache, revisions and provenance.
 - [Part 4.1 acceptance](assignment_instructions.md): original supplied requirements and current evidence/gaps.

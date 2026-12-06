@@ -1,0 +1,38 @@
+{
+  "provenance": "Constructed market/model fixtures, isolated SQLite; no live Yahoo or real model claim.",
+  "decision_id": "dec_6d98133fb31c4016a0af38b6ab2b9c0b",
+  "request_id": "87b77762-5e15-40a5-a51b-921bcfc1cff0",
+  "explanation": {
+    "basis": "Application explanation from recorded facts and checks; not hidden model reasoning.",
+    "evidence": [
+      "AAPL 1m through 2026-11-09T14:33:00Z UTC.",
+      "Fast SMA 9.000000 → 13.000000; slow SMA 10.500000 → 11.000000. Crossover: upward.",
+      "Strategy account v1: $100000.00 available, 0 shares; configured entry 1 shares costs an estimated $13.00."
+    ],
+    "reasons": [],
+    "summary": "Buy supported by the completed-candle strategy and reviewer checks.",
+    "uncertainty": [
+      "A chart/strategy match does not establish future profitability.",
+      "Simulation uses stored last prices, not executable bid/ask quotes."
+    ]
+  },
+  "execution": {
+    "account_unchanged": true,
+    "blocking_reasons": [
+      "feature_1_advisory_only",
+      "market_not_open",
+      "source_stale_or_unknown",
+      "live_receipt_unverified",
+      "constructed_feed"
+    ],
+    "enabled": false,
+    "source_age_seconds": 2279752.114546,
+    "status": "not_submitted"
+  },
+  "reset_and_restart": {
+    "account_preserved": true,
+    "version_incremented": true,
+    "assessment_recovered": true,
+    "old_context_invalid": true
+  }
+}

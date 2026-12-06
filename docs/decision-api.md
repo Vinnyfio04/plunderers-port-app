@@ -4,7 +4,7 @@ Feature 1 is advisory. It cannot create orders or fills. A valid model assessmen
 
 The separately started [Strategy paper bot](paper-bot.md) now reuses these assessments for automatic simulated execution. Ordinary `/api/decisions`, Ask about chart and Chat remain advisory. Only a current owner-bound bot cycle can invoke the new atomic Strategy finalizer; the compatibility eligibility field does not grant permission.
 
-Workspace location: open **Indicators** (chart-line icon), then **Decision analysis**. Indicator setup, SMA strategy and Backtesting are adjacent tabs. The existing saved-decision voice controls are under **Chat**.
+Workspace location: open **Indicators** (chart-line icon), then **Decision analysis**. **Indicator setup** and **Paper trading bot** are adjacent tabs. Backtesting is under **Market details → Backtesting**. The SMA crossover strategy controls are below the moving-average grid in Indicator setup. The existing saved-decision voice controls are under **Chat**.
 
 ## Account and evidence
 

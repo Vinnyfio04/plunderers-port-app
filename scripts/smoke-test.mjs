@@ -20,6 +20,7 @@ import { runningChartChecks } from './running-chart-browser-checks.mjs'
 import { botChecks } from './bot-browser-checks.mjs'
 import { featureHelpChecks } from './feature-help-browser-checks.mjs'
 import { marketNoticeChecks } from './market-notice-browser-checks.mjs'
+import { voiceChecks } from './voice-browser-checks.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const evidenceRoot = process.env.SMOKE_EVIDENCE_DIR || path.join(root, 'docs', 'evidence')
@@ -32,6 +33,8 @@ const chromeProfile = path.join(runDir, 'chrome-profile')
 const execFileAsync = promisify(execFile)
 const decisionsOnly = process.argv.includes('--decisions-only')
 const botOnly = process.argv.includes('--bot-only')
+const voiceOnly = process.argv.includes('--voice-only')
+const liveVoice = voiceOnly && process.argv.includes('--live-voice')
 const indicatorsOnly = process.argv.includes('--indicators-only')
 const sqliteDecisionsOnly = process.argv.includes('--sqlite-decisions-only')
 const recordedSqlite = process.argv.includes('--recorded-sqlite')
@@ -46,7 +49,7 @@ const chartOnly = process.argv.includes('--chart-only')
 const runningChart = process.argv.includes('--running-chart')
 const historyOnly = process.argv.includes('--history-only')
 const paperOnly = process.argv.includes('--paper-only')
-const focused = botOnly || indicatorsOnly || runningChart || chartOnly || sqliteDecisionsOnly || historyOnly || paperOnly || decisionsOnly || intervalsOnly || chatOnly || chatComparisonOnly || strategyOnly || backtestsOnly || layoutOnly
+const focused = voiceOnly || botOnly || indicatorsOnly || runningChart || chartOnly || sqliteDecisionsOnly || historyOnly || paperOnly || decisionsOnly || intervalsOnly || chatOnly || chatComparisonOnly || strategyOnly || backtestsOnly || layoutOnly
 const liveModel = (decisionsOnly || sqliteDecisionsOnly) && process.argv.includes('--live-model')
 const started = []
 // Preserve the fixture's declared arrival order under concurrent stress sends.
@@ -311,6 +314,9 @@ async function revealWorkspace(expression) {
     const tab = `document.querySelector('[data-testid="workspace-tab-${route.menu}-${route.tab}"]')`
     if (!await evaluate(`${tab}?.getAttribute('aria-selected') === 'true'`)) await clickVisible(tab,'workspace tab')
   }
+  if (await evaluate(`Boolean((${expression})?.closest('.voice-panel[hidden]'))`)) {
+    await clickVisible(`document.querySelector('[data-testid="chat-voice-toggle"]')`,'live voice options')
+  }
 }
 
 async function clickVisible(expression, label) {
@@ -399,7 +405,7 @@ async function cleanup() {
 async function openBrowser(frontendUrl,onEvent=null) {
   const chromePath=findChrome()
   chrome = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-first-run',
-    '--no-default-browser-check', '--remote-debugging-port=0',
+    '--no-default-browser-check', '--remote-debugging-port=0', '--autoplay-policy=no-user-gesture-required',
     `--user-data-dir=${chromeProfile}`, '--window-size=1400,1000', 'about:blank'],
   { cwd: root, windowsHide: true, stdio: 'ignore' })
   const debugPort = await chromeReady()
@@ -458,6 +464,7 @@ async function main() {
   if (botOnly) log(await runPython(['-B','-m','backend.bot_fixture','--database',database]))
   else if (sqliteDecisionsOnly || indicatorsOnly) log(await runPython(['-m','backend.decision_sqlite_fixture','--database',database,...(recordedSqlite ? ['--recorded'] : [])], recordedSqlite ? 60000 : 15000))
   else await runPython(['-m', 'backend.smoke_fixture', '--database', database, ...((paperOnly || !focused) ? ['--paper-ticker'] : [])])
+  if (voiceOnly) log(await runPython(['-B','-m','backend.voice_fixture','--database',database]))
   if (backtestsOnly || !focused) {
     await runPython(['-c', `from backend.check_backtests import fixture; from backend.yahoo_history import save_bars; from pathlib import Path; from datetime import timedelta; from backend.check_backtests import START; config,dataset=fixture(); bars=[{k:b[k] for k in ('timestamp','open','high','low','close','volume')} for b in dataset['bars']]; bars.extend(dict(timestamp=(START+timedelta(minutes=i)).isoformat().replace('+00:00','Z'),open=8,high=8,low=8,close=8,volume=100) for i in range(7,57)); save_bars(Path(${JSON.stringify(database)}),'BTST',bars,START+timedelta(days=1))`])
   }
@@ -481,6 +488,10 @@ async function main() {
     assert.ok(process.env.OPENAI_API_KEY,'live model requires a privately loaded OPENAI_API_KEY')
     Object.assign(backendEnv,{DECISION_PROVIDER:'openai',OPENAI_BASE_URL:'https://api.openai.com/v1',OPENAI_API_KEY:process.env.OPENAI_API_KEY})
   }
+  if(liveVoice) {
+    assert.ok(process.env.OPENAI_API_KEY,'Real voice test requires a privately loaded OPENAI_API_KEY')
+    Object.assign(backendEnv,{OPENAI_API_KEY:process.env.OPENAI_API_KEY,VOICE_BASE_URL:'https://api.openai.com/v1',VOICE_MODEL:process.env.VOICE_MODEL||'gpt-live-1'})
+  }
   if (sqliteDecisionsOnly || indicatorsOnly) Object.assign(backendEnv,{MARKET_CANDLE_FILE:'',MARKET_PAPER_FIXTURE:'0',MARKET_MANUAL_TEST_FEED:'1',MARKET_TEST_FEED:'0'})
   if (botOnly) Object.assign(backendEnv,{MARKET_CANDLE_FILE:'',MARKET_PAPER_FIXTURE:'1',MARKET_MANUAL_TEST_FEED:'1',MARKET_TEST_FEED:'0',MARKET_BOT_FIXTURE:'1'})
   const launchBackend = () => start(findPython(), ['-m', 'uvicorn', 'backend.main:app', '--host', '127.0.0.1',
@@ -499,6 +510,16 @@ async function main() {
   await ready(frontendUrl, 'Vue/Vite')
 
   await openBrowser(frontendUrl)
+  if (voiceOnly) {
+    let speech=[]
+    if(liveVoice) {
+      const generated=await execFileAsync('powershell.exe',['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(root,'scripts','make-voice-audio.ps1'),'-OutputDirectory',runDir],{cwd:root,windowsHide:true,timeout:20000})
+      log(generated.stdout.trim())
+      speech=await Promise.all([0,1].map(async i=>(await fs.readFile(path.join(runDir,`question-${i}.wav`))).toString('base64')))
+    }
+    await voiceChecks({evaluate,pageCdp,clickButton,fill,waitFor,waitText,runPython,database,evidenceRoot,log,liveVoice,speech})
+    return
+  }
   if (botOnly) {
     await botChecks({evaluate,fill,clickButton,waitFor,waitText,value,pageCdp,runPython,database,evidenceRoot,restartBackend,harness:providerHarness,log})
     return
@@ -523,7 +544,7 @@ async function main() {
   if (layoutOnly || !focused) {
     await workspaceLayoutChecks({ evaluate, pageCdp, fill, clickButton, waitFor, waitText, value, state, evidenceRoot, log, exerciseIndicators: layoutOnly })
     await chartScaleChecks({evaluate,pageCdp,clickButton,waitFor,evidenceRoot,log})
-    await featureHelpChecks({evaluate,pageCdp,clickButton,waitFor,waitText,state,evidenceRoot,log,harness:providerHarness})
+    await featureHelpChecks({evaluate,pageCdp,fill,clickButton,waitFor,waitText,state,evidenceRoot,log,harness:providerHarness})
     await marketNoticeChecks({evaluate,pageCdp,clickButton,waitFor,waitText,evidenceRoot,log})
     if (layoutOnly) { log('PASS focused Draft A workspace and indicator controls'); return }
   }
@@ -605,7 +626,7 @@ async function main() {
   await continuousSessionChecks()
   // The new twenty-preset UI suite has its own bounded child. Retain the
   // existing SQLite Decision timeout rather than folding extra work into it.
-  for (const [option, timeout] of [['--indicators-only',180000],['--sqlite-decisions-only',120000],['--bot-only',180000]]) {
+  for (const [option, timeout] of [['--indicators-only',180000],['--sqlite-decisions-only',120000],['--bot-only',180000],['--voice-only',180000]]) {
     const result = await execFileAsync(process.execPath,[path.join(root,'scripts','smoke-test.mjs'),option],
       {cwd:root,env:{...process.env,OPENAI_API_KEY:''},timeout,maxBuffer:2_000_000,windowsHide:true})
     log(result.stdout.trim())
@@ -728,12 +749,12 @@ async function chatComparisonChecks(harness) {
     observations.push({question,text:await lastText(),result:await lastResult()})
   }
   await seedIndicatorFixtures({evaluate,clickButton,waitFor,waitText},[['Fast SMA',1],['Slow SMA',2]])
-  await send('What does WAIT mean in this app?',2)
+  await send('What does WAIT mean in this app?',1)
   assert.equal(harness.requests.length,0)
   assert.ok((await lastText()).includes('Wait requires a flat position without an upward crossover'))
   await screenshot('01-wait-rule')
 
-  await send("Run the decision on the chart I'm looking at. What do you recommend?",3)
+  await send("Run the decision on the chart I'm looking at. What do you recommend?",2)
   const first = await lastResult()
   assert.deepEqual([first.choice,first.probability,first.chart_time,first.data_mode],['wait',0.82,'2026-11-09T14:32:00Z','live'])
   assert.ok((await lastText()).includes('wait with probability 82%'))
@@ -745,7 +766,7 @@ async function chatComparisonChecks(harness) {
   await clickButton('Latest · UTC')
   await waitText('[data-testid="detail-close"]','13',30000)
   const comparisonQuestion='Run a new decision for this chart and compare it with the earlier assessment.'
-  await send(comparisonQuestion,4)
+  await send(comparisonQuestion,3)
   const second=await lastResult()
   assert.deepEqual([second.choice,second.probability,second.chart_time],['buy',0.91,'2026-11-09T14:33:00Z'])
   assert.equal(second.previous_assessment.snapshot_id,first.snapshot_id)
@@ -765,7 +786,7 @@ async function chatComparisonChecks(harness) {
 
   await clickButton('New chat')
   assert.equal(await evaluate(`document.querySelectorAll('[data-testid="chat-user-message"]').length`),0)
-  await send(comparisonQuestion,2)
+  await send(comparisonQuestion,1)
   assert.equal((await lastResult()).previous_assessment,null)
   assert.ok((await lastText()).includes('No earlier assessment exists for this ticker and data mode in this conversation.'))
   await screenshot('05-new-chat-no-earlier')
@@ -791,7 +812,12 @@ async function chatChecks(harness) {
     await waitFor(async () => (await assistantCount()) === expectedCount, `assistant message ${expectedCount}`, 30000)
   }
 
-  await send('Explain the decision rules, including when the app waits.', 2)
+  await revealWorkspace(`document.querySelector('[data-testid="chat-suggestions-toggle"]')`)
+  await clickVisible(`document.querySelector('[data-testid="chat-suggestions-toggle"]')`,'question suggestions')
+  await clickVisible(`document.querySelector('[data-chat-question="Explain the SMA crossover rules."]')`,'suggested SMA rules question')
+  assert.equal(await assistantCount(),0,'choosing a suggestion does not send it')
+  await clickButton('Send')
+  await waitFor(async()=>(await assistantCount())===1,'manually sent suggested question',30000)
   assert.ok((await lastAssistant()).includes('Decision rules:'), 'rule explanation is visible')
   assert.ok((await lastTools()).includes('explain_decision_rules'), 'rule tool and returned result are expandable')
   assert.ok(!(await lastTools()).includes('assess_current_chart'), 'rule question does not assess the chart')
@@ -801,7 +827,7 @@ async function chatChecks(harness) {
     'captured ticker and chart time accompany the rule response')
   log('Rule question captured AAPL 14:32, called explain_decision_rules only, returned expandable rules, and created no assessment')
 
-  await send('Should I wait?', 3)
+  await send('Should I wait?', 2)
   assert.ok((await lastAssistant()).includes('Would you like the wait rule explained, or should I assess the captured chart?'))
   assert.equal(await lastTools(), '', 'unclear request calls no tool')
   assert.equal(await decisionCount(), 0, 'unclear request creates no assessment')
@@ -827,7 +853,7 @@ async function chatChecks(harness) {
 
   await fill('[aria-label="Select chart timeframe"]', '1m')
   await waitText('[data-testid="detail-close"]', '9')
-  await waitFor(async () => evaluate(`Boolean(document.querySelector('[aria-label="Chat message"]:not(:disabled)'))`), 'chat ready after returning to 1m')
+  await waitFor(async () => evaluate(`Boolean(document.querySelector('[aria-label="Chat message"]:not(:disabled)')) && document.querySelector('[data-testid="ask-about-chart"]')?.disabled===false`), 'completed chart and indicators ready for assessment after returning to 1m',30000)
   await send('Assess the chart currently on screen.', beforeStaleMessages + 1)
   const assessmentText = await lastAssistant()
   assert.ok(assessmentText.includes('AAPL at 2026-11-09T14:32:00Z'))
@@ -857,6 +883,28 @@ async function chatChecks(harness) {
   assert.deepEqual([account.cash, account.shares, account.orders, account.fills], [null, 0, 0, 0])
   assert.equal(harness.state.error, undefined)
   log('Tool failure is visible in chat/tool trace, leaves the synchronized wait result intact, and performs no trade')
+  const modelCalls=harness.requests.length
+  // Seed only the disposable fixture audit; the current account remains distinct.
+  await runPython(['-c',`import sqlite3,json,sys;c=sqlite3.connect(sys.argv[1]);a=c.execute('SELECT account_id FROM strategy_accounts LIMIT 1').fetchone()[0];o=dict(status='skipped',action='buy',blocking_reasons=['source_time_stale_or_future'],account_after=dict(cash=100000,shares=0,average_cost=None),explanation=dict(summary='Verified source receipt was stale.',evidence=[]),analyst_status='not_run',reviewer_status='not_run',assessment_status='blocked',valuation=dict(equity_cents=None,realized_cents=0,unrealized_cents=None),data_kind='test');c.execute('INSERT INTO strategy_bot_cycles VALUES (?,?,?,?,?,?,?,?,?,?,?)',('chat-grounding',a,'AAPL','1m','2026-11-09T14:33:00Z','fixture','chat-grounding','fixture','complete',json.dumps(o),'2026-11-09T14:33:00Z'));c.commit()`,database])
+  await send('What is the source age and why did the bot skip?',(await assistantCount())+1)
+  assert.match(await lastTools(),/inspect_workstation/)
+  assert.match(await lastTools(),/source_time_stale_or_future/,'exact backend reason remains inspectable')
+  assert.match(await lastAssistant(),/source.*stale/i,'normal answer explains the reason in readable words')
+  assert.match(await lastAssistant(),/cash \$100000.00/)
+  const grounding=await evaluate(`[...document.querySelectorAll('[data-testid="chat-assistant-message"]')].at(-1).textContent`)
+  await evaluate(`window.__groundedFetch=window.fetch;window.fetch=async(...args)=>{const response=await window.__groundedFetch(...args);if(!String(args[0]).includes('/api/history?'))return response;const b=await response.json();b.candles=[];b.status=[];return new Response(JSON.stringify(b),{status:response.status,headers:response.headers})}`)
+  await clickButton('Latest · UTC')
+  await waitFor(()=>evaluate(`document.querySelectorAll('[aria-label="Inspect candle by UTC timestamp"] option').length===0`),'empty chart fixture')
+  await send('Explain the wait rule.',(await assistantCount())+1)
+  assert.match(await lastTools(),/explain_decision_rules/)
+  assert.equal(harness.requests.length,modelCalls,'activity and empty-chart rules never call vision')
+  await evaluate('window.fetch=window.__groundedFetch')
+  await clickButton('Latest · UTC')
+  await waitFor(()=>evaluate(`document.querySelectorAll('[aria-label="Inspect candle by UTC timestamp"] option').length>0`),'restored chart')
+  const folder=path.join(evidenceRoot,`chat-grounding-${Date.now()}`)
+  await fs.mkdir(folder,{recursive:true})
+  await fs.writeFile(path.join(folder,'observed.json'),JSON.stringify({provenance:'Isolated constructed bot skip and deterministic SDK model',response:grounding,empty_chart_rule_passed:true,vision_calls:0},null,2))
+  log(`PASS grounded Chat: SQLite bot skip/current cash/source age, no-chart rules, no vision or trades. Evidence ${folder}`)
 }
 
 async function chartAnalysisChecks(harness) {

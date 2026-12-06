@@ -19,6 +19,14 @@ const TIMEFRAMES = [
   ['1d', 'Daily'],
 ]
 const SMA_WINDOWS = Array.from({ length: 20 }, (_, index) => (index + 1) * 10)
+const CHAT_SUGGESTIONS = [
+  ['SMA crossover rules', 'Explain the SMA crossover rules.'],
+  ['Source age and feed status', 'What is the source age and feed status?'],
+  ['Strategy balance and bot activity', 'What is the current Strategy balance and recent bot activity?'],
+  ['Why did the bot skip?', 'Why did the latest bot action get skipped?'],
+  ['Assess this chart', 'Assess the chart currently on screen.'],
+  ['Compare chart assessments', 'Assess this chart and compare it with the previous assessment.'],
+]
 const EMPTY_REPLAY_MESSAGE = 'This selection has no recorded observations.'
 
 function formatCandleTimestamp(timestamp) {
@@ -87,6 +95,17 @@ createApp({
     const indicatorTab = ref('setup')
     const detailTab = ref('candle')
     const workspacePanel = ref(null)
+    let chatLayoutFrame = null
+    const fitChatPanel = () => {
+      if (chatLayoutFrame !== null) return
+      chatLayoutFrame = requestAnimationFrame(() => {
+        chatLayoutFrame = null
+        if (activeWorkspace.value !== 'chat' || !workspacePanel.value) return
+        const top = Math.max(12, workspacePanel.value.getBoundingClientRect().top)
+        workspacePanel.value.style.setProperty('--chat-panel-height', `${Math.max(440, window.innerHeight - top - 12)}px`)
+      })
+    }
+    watch(activeWorkspace, () => nextTick(fitChatPanel))
     let workspaceLayoutGeneration = 0
     const openWorkspace = (menu, tab = null) => {
       const restore = Boolean(activeWorkspace.value) !== Boolean(menu) ? chartAdapter?.preserveView() : null
@@ -231,14 +250,20 @@ createApp({
     }
     const chatInput = ref('')
     const chatConversationId = ref(crypto.randomUUID())
-    const chatMessages = ref([{
-      id: 'chat-welcome',
-      role: 'assistant',
-      text: 'Ask me to explain the decision rules or assess the chart currently on screen.',
-      tools: [],
-    }])
+    const chatMessages = ref([])
     const chatError = ref('')
     const chatLoading = ref(false)
+    const chatTranscript = ref(null)
+    const chatSuggestions = ref(null)
+    const chatSuggestionsOpen = ref(false)
+    const voicePanelOpen = ref(false)
+    const dismissChatSuggestions = event => {
+      if (!chatSuggestions.value?.contains(event.target)) chatSuggestionsOpen.value = false
+    }
+    watch(activeWorkspace, () => { chatSuggestionsOpen.value = false })
+    watch(() => chatMessages.value.length, () => nextTick(() => {
+      if (chatTranscript.value) chatTranscript.value.scrollTop = chatTranscript.value.scrollHeight
+    }))
     const savedDecisions = ref([])
     const voiceDecisionId = ref('')
     const voiceStatus = ref('Idle')
@@ -246,6 +271,9 @@ createApp({
     const microphoneActive = ref(false)
     const voiceInputTranscript = ref('')
     const voiceOutputTranscript = ref('')
+    const voicePlayback = ref('No audio received')
+    const voiceContextTime = ref('')
+    const voiceCaptionSegments = ref([])
     const voiceAudio = ref(null)
     let voicePeer = null
     let voiceEvents = null
@@ -254,6 +282,7 @@ createApp({
     let voiceCloseTimer = null
     let voiceReadyTimer = null
     let voiceGeneration = 0
+    let voiceSessionTimer = null
     let chartAdapter = null
     let socket = null
     let requestGeneration = 0
@@ -620,10 +649,10 @@ createApp({
     }
 
     const newChat = () => {
+      chatSuggestionsOpen.value = false
       chatGeneration += 1
       chatConversationId.value = crypto.randomUUID()
-      chatMessages.value = [{ id: 'chat-welcome', role: 'assistant',
-        text: 'New conversation. Ask about the rules or assess the current chart.', tools: [] }]
+      chatMessages.value = []
       chatInput.value = ''
       chatError.value = ''
       chatLoading.value = false
@@ -633,16 +662,20 @@ createApp({
       event?.preventDefault()
       const message = chatInput.value.trim()
       if (!message || chatLoading.value || decisionLoading.value) return
+      chatSuggestionsOpen.value = false
       chatError.value = ''
       chatInput.value = ''
       const generation = ++chatGeneration
       const conversationId = chatConversationId.value
       const dataMode = mode.value
+      const selection = { symbol: symbol.value, timeframe: timeframe.value, data_mode: dataMode }
+      const contextGeneration = requestGeneration
       const userId = `chat-user-${Date.now()}-${generation}`
       chatMessages.value = [...chatMessages.value, { id: userId, role: 'user', text: message, tools: [] }]
       chatLoading.value = true
       try {
-        const capture = await captureChartContext(selectedCandle.value, 'chat_context')
+        const canCapture = !chartContextLoading.value && selectedCandle.value && candleStatusByTime.value[selectedCandle.value.timestamp]?.interval_ended
+        const capture = canCapture ? await captureChartContext(selectedCandle.value, 'chat_context') : null
         const response = await fetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -650,34 +683,35 @@ createApp({
           body: JSON.stringify({
             message,
             conversation_id: conversationId,
-            chart: {
+            selection,
+            chart: capture ? {
               data_mode: dataMode,
               snapshot_id: capture.snapshot.snapshot_id,
               symbol: capture.frozenSymbol,
               timeframe: capture.frozenInterval,
               cutoff: capture.frozenCutoff,
               image_data_url: capture.imageDataUrl,
-            },
+            } : null,
           }),
         })
         const payload = await response.json()
         if (generation !== chatGeneration || conversationId !== chatConversationId.value) return
         if (!response.ok) throw new Error(payload.detail || 'The assistant could not answer.')
         const currentCandles = new Map(candles.value.map((candle) => [candle.timestamp, candle]))
-        const sameCandles = capture.snapshot.candles.every((frozen) => {
+        const sameCandles = !capture || capture.snapshot.candles.every((frozen) => {
           const current = currentCandles.get(frozen.timestamp)
           return current && ['open', 'high', 'low', 'close', 'volume'].every((key) => current[key] === frozen[key])
         })
-        if (generation !== chatGeneration || capture.generation !== requestGeneration
-            || symbol.value !== capture.frozenSymbol || timeframe.value !== capture.frozenInterval
+        if (generation !== chatGeneration || contextGeneration !== requestGeneration
+            || symbol.value !== selection.symbol || timeframe.value !== selection.timeframe
             || mode.value !== dataMode || payload.conversation_id !== conversationId
-            || selectedCandle.value?.timestamp !== capture.frozenCutoff || !sameCandles
-            || capture.indicatorVersion !== indicatorMutationVersion) {
+            || (capture && (selectedCandle.value?.timestamp !== capture.frozenCutoff || !sameCandles
+            || capture.indicatorVersion !== indicatorMutationVersion))) {
           chatError.value = 'A delayed assistant response was discarded because the visible chart changed.'
           return
         }
         const assessment = payload.assessment
-        const matchingAssessment = assessment?.status === 'ok'
+        const matchingAssessment = capture && assessment?.status === 'ok'
           && assessment.ticker === capture.frozenSymbol
           && assessment.interval === capture.frozenInterval
           && assessment.chart_time === capture.frozenCutoff
@@ -701,10 +735,10 @@ createApp({
           tools: payload.tools ?? [],
           assessment: matchingAssessment ? assessment : null,
           context: {
-            ticker: capture.frozenSymbol,
+            ticker: selection.symbol,
             dataMode,
-            chartTime: capture.frozenCutoff,
-            snapshotId: capture.snapshot.snapshot_id,
+            chartTime: capture?.frozenCutoff ?? 'No completed chart captured',
+            snapshotId: capture?.snapshot.snapshot_id ?? null,
           },
         }]
       } catch (failure) {
@@ -732,6 +766,8 @@ createApp({
       if (voiceReadyTimer !== null) window.clearTimeout(voiceReadyTimer)
       voiceCloseTimer = null
       voiceReadyTimer = null
+      if (voiceSessionTimer !== null) window.clearTimeout(voiceSessionTimer)
+      voiceSessionTimer = null
       voiceAbort?.abort()
       voiceAbort = null
       const events = voiceEvents
@@ -748,6 +784,7 @@ createApp({
         voiceAudio.value.srcObject = null
       }
       microphoneActive.value = false
+      voicePlayback.value = 'Audio stopped'
     }
 
     const endVoice = () => {
@@ -768,12 +805,14 @@ createApp({
 
     const startVoice = async () => {
       const decisionId = voiceDecisionId.value
-      if (!decisionId) return
       releaseVoice()
       const generation = voiceGeneration
       voiceError.value = ''
       voiceInputTranscript.value = ''
       voiceOutputTranscript.value = ''
+      voiceCaptionSegments.value = []
+      voicePlayback.value = 'No audio received'
+      voiceContextTime.value = ''
       voiceStatus.value = 'Requesting microphone…'
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('Microphone access requires localhost or HTTPS.')
@@ -789,8 +828,10 @@ createApp({
         peer.addEventListener('track', (event) => {
           if (generation !== voiceGeneration || !voiceAudio.value) return
           voiceAudio.value.srcObject = new MediaStream([event.track])
+          voicePlayback.value = 'Audio received'
           voiceAudio.value.play().catch(() => {
-            voiceStatus.value = 'Connected; press play on the audio control.'
+            if (generation !== voiceGeneration) return
+            voicePlayback.value = 'Press play on the audio control'
           })
         })
         peer.addEventListener('connectionstatechange', () => {
@@ -811,12 +852,20 @@ createApp({
             if (voiceReadyTimer !== null) window.clearTimeout(voiceReadyTimer)
             voiceReadyTimer = null
             voiceStatus.value = 'Connected'
+            voiceSessionTimer = window.setTimeout(endVoice, 5 * 60 * 1000)
           }
           if (message.type === 'session.input_transcript.delta' && typeof message.delta === 'string') {
-            voiceInputTranscript.value += message.delta
+            voiceInputTranscript.value = (voiceInputTranscript.value + message.delta).slice(-12000)
           }
           if (message.type === 'session.output_transcript.delta' && typeof message.delta === 'string') {
-            voiceOutputTranscript.value += message.delta
+            voiceOutputTranscript.value = (voiceOutputTranscript.value + message.delta).slice(-12000)
+          }
+          if (['session.input_transcript.delta','session.output_transcript.delta'].includes(message.type)) {
+            voiceCaptionSegments.value = [...voiceCaptionSegments.value,{speaker:message.type.includes('input_')?'user':'assistant',text:String(message.delta??'').slice(0,12000),start_ms:message.start_ms,end_ms:message.end_ms}].slice(-1000)
+          }
+          if (message.type === 'error') {
+            voiceError.value = 'The voice provider reported a session error. End the session and check configuration before retrying.'
+            endVoice()
           }
           if (message.type === 'session.closed') {
             voiceStatus.value = 'Ended'
@@ -852,12 +901,13 @@ createApp({
         const response = await fetch('/api/voice-sessions', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ decision_id: decisionId, offer_sdp: peer.localDescription?.sdp }),
-          signal: voiceAbort.signal,
+          body: JSON.stringify({ ...(decisionId ? {decision_id:decisionId}:{}), selection:{symbol:symbol.value,timeframe:timeframe.value,data_mode:mode.value}, offer_sdp: peer.localDescription?.sdp }),
+          signal: AbortSignal.any([voiceAbort.signal,AbortSignal.timeout(25000)]),
         })
         const result = await response.json()
         if (!response.ok) throw new Error(result.detail || 'Voice connection failed.')
         if (generation !== voiceGeneration) return
+        voiceContextTime.value = result.context_as_of ?? 'Saved context'
         await peer.setRemoteDescription({ type: 'answer', sdp: result.answer_sdp })
         if (voiceStatus.value !== 'Connected') {
           voiceReadyTimer = window.setTimeout(() => {
@@ -877,6 +927,12 @@ createApp({
         releaseVoice()
       }
     }
+
+    watch([symbol,timeframe,mode,voiceDecisionId], () => {
+      if (voicePeer || voiceMicrophone || voiceAbort || voiceStatus.value === 'Requesting microphone…') {
+        endVoice()
+      }
+    })
 
     const connectCandleStream = (generation) => {
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer)
@@ -1400,6 +1456,9 @@ createApp({
     }
 
     onMounted(() => {
+      window.addEventListener('resize', fitChatPanel)
+      window.addEventListener('scroll', fitChatPanel, { passive: true })
+      document.addEventListener('pointerdown', dismissChatSuggestions)
       window.addEventListener('pagehide',leaveBotPage)
       loadDashboard('1m')
       loadWatchlist()
@@ -1438,6 +1497,10 @@ createApp({
     })
 
     onBeforeUnmount(() => {
+      window.removeEventListener('resize', fitChatPanel)
+      window.removeEventListener('scroll', fitChatPanel)
+      if (chatLayoutFrame !== null) cancelAnimationFrame(chatLayoutFrame)
+      document.removeEventListener('pointerdown', dismissChatSuggestions)
       window.removeEventListener('pagehide',leaveBotPage)
       if (botToken.value) stopBot()
       clearTimeout(strategyTimer)
@@ -1528,7 +1591,7 @@ createApp({
       const smaChoices = indicators.value.filter((item) => item.type === 'sma')
       const strategyPanel = h('section', { class: 'strategy-panel', 'aria-labelledby': 'strategy-title' }, [
         h(FeatureHelp, { helpId: 'sma-strategy', title: 'SMA crossover strategy', headingId: 'strategy-title' }, () => [
-          h('p', 'Choose two saved SMAs from Indicator setup. Fast must be shorter than slow. Enter whole shares and click Apply strategy preview to use that pair and entry size.'),
+          h('p', 'Choose two saved SMAs from the moving-average grid above. Fast must be shorter than slow. Enter whole shares and click Apply strategy preview to use that pair and entry size.'),
           h('p', 'Upward crossing supports entering while flat; downward crossing supports closing an existing position. Otherwise hold or wait. The chart arrows are crossover signals, not fills.'),
           h('p', 'This is a preview only and places no orders. Python calculates from completed, fully covered candles. The preview uses your current private page account, even for an older candle; it does not reconstruct a historical account. Pair selection is local, saved SMA lengths persist, and chart assessments use the applied pair.'),
         ]),
@@ -1636,6 +1699,40 @@ createApp({
           ])
         : null
 
+      const paperBotPanel = h('section', { class: 'paper-bot-panel', 'data-testid': 'paper-bot', 'aria-labelledby': 'paper-bot-title' }, [
+          h(FeatureHelp, { helpId: 'paper-bot', title: 'Automated paper bot', headingId: 'paper-bot-title' }, () => [
+            h('p', 'Apply a fast/slow SMA pair and entry size below the moving-average grid in Indicator setup first. Start paper bot authorizes model requests and simulated trades in the separate Strategy account on new completed candles. Keep this dashboard open. Start never trades the historical baseline candle.'),
+            h('p', 'Upward crossing supports a flat-account entry; downward crossing supports a full close. The analyst, reviewer and Python checks must agree. Otherwise hold, wait or skip. Fresh source data, session, evidence, cash and limits are checked again at the actual fill price. Stored last prices and model confidence do not guarantee profit.'),
+            h('p', 'Stop prevents future cycles and pending assessments from filling; committed fills remain saved. Changing the applied pair, quantity, chart interval or mode stops the bot. Refresh/restart requires explicit Start again. Ordinary chart/chat requests remain advisory; no brokerage order is sent.'),
+          ]),
+          h('p', { 'data-testid': 'bot-account' }, strategyAccount.value
+            ? `Strategy account · cash ${formatMoney(strategyAccount.value.cash)} · ${strategyAccount.value.shares} shares`
+            : 'The Strategy account will be created when you start the bot or request an assessment.'),
+          h('p', { 'data-testid': 'bot-status', role: 'status' }, `${botStatus.value.running ? botToken.value ? 'Running in this tab' : 'Running in another tab' : 'Stopped'}${botNotice.value ? ` · ${botNotice.value}` : ''}`),
+          strategyConfig.value?.context !== strategyContext() ? h('p', { class: 'control-caption' }, 'Setup required · apply an SMA pair') : null,
+          h('div', { class: 'feature-actions' }, [
+          h('button', { 'data-testid': 'bot-start', class: 'secondary-button', type: 'button', onClick: startBot,
+            disabled: botBusy.value || botStatus.value.running || decisionLoading.value || chatLoading.value || mode.value !== 'live' || chartContextLoading.value || strategyConfig.value?.context !== strategyContext() }, 'Start paper bot'),
+          h('button', { 'data-testid': 'bot-stop', class: 'secondary-button', type: 'button', onClick: stopBot, disabled: !botStatus.value.running }, 'Stop paper bot'),
+          ]),
+          ...botStatus.value.cycles.map(cycle => {
+            const result = cycle.result
+            return h('article', { key: cycle.cycle_id, class: 'bot-cycle', 'data-testid': 'bot-cycle' }, [
+              h('strong', `${cycle.cutoff} · ${result?.action ?? 'Assessment'} · ${result?.status ?? cycle.state}`),
+              result ? h('div', [
+                h('p', result.analyst_status === 'not_run' ? 'Skipped before model requests.' : result.explanation.summary),
+                h('ul', (result.explanation.evidence ?? []).map(item => h('li', item))),
+                h('p', `Assessment ${result.assessment_status} · analyst ${result.analyst_status} · reviewer ${result.reviewer_status}`),
+                h('p', `Action: ${result.status} · ${result.blocking_reasons.map(botReason).join(' ') || 'No execution blockers.'}`),
+                result.fill ? h('p', `Filled ${result.fill.quantity} shares at ${formatMoney(result.fill.price)} · ${result.fill.execution_time} · ${result.fill.source}`) : null,
+                h('p', `Resulting account at cycle time: cash ${formatMoney(result.account_after.cash)} · ${result.account_after.shares} shares · average ${formatMoney(result.account_after.average_cost)}`),
+                h('p', `Equity ${formatMoney(result.valuation.equity_cents == null ? null : result.valuation.equity_cents / 100)} · realized ${formatMoney(result.valuation.realized_cents / 100)} · unrealized ${formatMoney(result.valuation.unrealized_cents == null ? null : result.valuation.unrealized_cents / 100)}`),
+                h('small', `${result.data_kind === 'test' ? 'TEST DATA · ' : ''}Source ${result.source ?? 'unknown'} · source time ${result.source_time ?? 'unknown'}`),
+              ]) : h('p', `${cycle.state}. Processing is not a fill; interrupted work is never automatically replayed.`),
+            ])
+          }),
+      ])
+
       const decisionPanel = h('section', {
         class: 'decision-panel',
         'aria-labelledby': 'decision-title',
@@ -1672,36 +1769,6 @@ createApp({
           strategyAccount.value ? h('button', { type: 'button', class: 'secondary-button',
             disabled: strategyAccountBusy.value || decisionLoading.value || chatLoading.value,
             onClick: resetStrategyAccount, 'data-testid': 'reset-strategy-account' }, 'Reset strategy account') : null,
-        ]),
-        h('section', { 'data-testid': 'paper-bot' }, [
-          h(FeatureHelp, { helpId: 'paper-bot', title: 'Automated paper bot', level: 'h3' }, () => [
-            h('p', 'Apply a fast/slow SMA pair and entry size in SMA strategy first. Start paper bot authorizes model requests and simulated trades in the separate Strategy account on new completed candles. Keep this dashboard open. Start never trades the historical baseline candle.'),
-            h('p', 'Upward crossing supports a flat-account entry; downward crossing supports a full close. The analyst, reviewer and Python checks must agree. Otherwise hold, wait or skip. Fresh source data, session, evidence, cash and limits are checked again at the actual fill price. Stored last prices and model confidence do not guarantee profit.'),
-            h('p', 'Stop prevents future cycles and pending assessments from filling; committed fills remain saved. Changing the applied pair, quantity, chart interval or mode stops the bot. Refresh/restart requires explicit Start again. Ordinary chart/chat requests remain advisory; no brokerage order is sent.'),
-          ]),
-          h('p', { 'data-testid': 'bot-status', role: 'status' }, `${botStatus.value.running ? botToken.value ? 'Running in this tab' : 'Running in another tab' : 'Stopped'}${botNotice.value ? ` · ${botNotice.value}` : ''}`),
-          strategyConfig.value?.context !== strategyContext() ? h('p', { class: 'control-caption' }, 'Setup required · apply an SMA pair') : null,
-          h('div', { class: 'feature-actions' }, [
-          h('button', { 'data-testid': 'bot-start', class: 'secondary-button', type: 'button', onClick: startBot,
-            disabled: botBusy.value || botStatus.value.running || decisionLoading.value || chatLoading.value || mode.value !== 'live' || chartContextLoading.value || strategyConfig.value?.context !== strategyContext() }, 'Start paper bot'),
-          h('button', { 'data-testid': 'bot-stop', class: 'secondary-button', type: 'button', onClick: stopBot, disabled: !botStatus.value.running }, 'Stop paper bot'),
-          ]),
-          ...botStatus.value.cycles.map(cycle => {
-            const result = cycle.result
-            return h('article', { key: cycle.cycle_id, class: 'bot-cycle', 'data-testid': 'bot-cycle' }, [
-              h('strong', `${cycle.cutoff} · ${result?.action ?? 'Assessment'} · ${result?.status ?? cycle.state}`),
-              result ? h('div', [
-                h('p', result.analyst_status === 'not_run' ? 'Skipped before model requests.' : result.explanation.summary),
-                h('ul', (result.explanation.evidence ?? []).map(item => h('li', item))),
-                h('p', `Assessment ${result.assessment_status} · analyst ${result.analyst_status} · reviewer ${result.reviewer_status}`),
-                h('p', `Action: ${result.status} · ${result.blocking_reasons.map(botReason).join(' ') || 'No execution blockers.'}`),
-                result.fill ? h('p', `Filled ${result.fill.quantity} shares at ${formatMoney(result.fill.price)} · ${result.fill.execution_time} · ${result.fill.source}`) : null,
-                h('p', `Resulting account at cycle time: cash ${formatMoney(result.account_after.cash)} · ${result.account_after.shares} shares · average ${formatMoney(result.account_after.average_cost)}`),
-                h('p', `Equity ${formatMoney(result.valuation.equity_cents == null ? null : result.valuation.equity_cents / 100)} · realized ${formatMoney(result.valuation.realized_cents / 100)} · unrealized ${formatMoney(result.valuation.unrealized_cents == null ? null : result.valuation.unrealized_cents / 100)}`),
-                h('small', `${result.data_kind === 'test' ? 'TEST DATA · ' : ''}Source ${result.source ?? 'unknown'} · source time ${result.source_time ?? 'unknown'}`),
-              ]) : h('p', `${cycle.state}. Processing is not a fill; interrupted work is never automatically replayed.`),
-            ])
-          }),
         ]),
         pendingDecision.value ? h('button', { type: 'button', disabled: decisionLoading.value,
           onClick: recoverDecision, 'data-testid': 'recover-decision' }, 'Recover last request') : null,
@@ -1787,10 +1854,22 @@ createApp({
           : null,
       ])
 
-      const voicePanel = h('section', { class: 'voice-panel', 'aria-labelledby': 'voice-title' }, [
-          h(FeatureHelp, { helpId: 'saved-decision-voice', title: 'Saved-decision voice', level: 'h3', headingId: 'voice-title' }, () => [
-            h('p', 'Choose a saved decision, then Start voice to discuss its recorded evidence and outcome using your microphone. End voice disconnects the session. Microphone permission and compatible provider/audio hardware are required.'),
+      const savedVoiceDetails = selectedVoiceDecision ? h('div', { 'data-testid': 'voice-decision-summary' }, [
+            h('p', `${selectedVoiceDecision.symbol} ${selectedVoiceDecision.interval} · ${selectedVoiceDecision.cutoff_utc}`),
+            h('p', `Analyst: ${selectedVoiceDecision.analyst.action ?? 'no proposal'} · reviewer: ${selectedVoiceDecision.reviewer.verdict ?? 'no verdict'}`),
+            h('p', `Paper outcome: ${selectedVoiceDecision.paper_outcome.status}${selectedVoiceDecision.paper_outcome.reason ? ` · ${selectedVoiceDecision.paper_outcome.reason}` : ''}`),
+            selectedVoiceDecision.paper_outcome.fill_id
+              ? h('p', `Fill ${selectedVoiceDecision.paper_outcome.fill_id}: ${selectedVoiceDecision.paper_outcome.order_quantity} shares at $${selectedVoiceDecision.paper_outcome.fill_price} · cash $${selectedVoiceDecision.paper_outcome.cash_after_fill} · shares ${selectedVoiceDecision.paper_outcome.shares_after_fill}`)
+              : h('p', 'No recorded fill for this decision.'),
+          ]) : h('p', 'No saved decision selected.')
+
+      const voiceBusy = !['Idle', 'Ended', 'Failed', 'Disconnected'].includes(voiceStatus.value)
+      const voicePanelVisible = voicePanelOpen.value || voiceBusy
+      const voicePanel = h('section', { class: 'voice-panel', id: 'chat-live-voice', hidden: !voicePanelVisible, 'aria-labelledby': 'voice-title' }, [
+          h(FeatureHelp, { helpId: 'saved-decision-voice', title: 'Live voice', level: 'h3', headingId: 'voice-title' }, () => [
+            h('p', 'Start voice to discuss workstation data and Strategy activity using your microphone. Optionally choose a saved decision to explain its historical outcome. End voice disconnects the session. Microphone permission and a compatible Live provider are required. Facts are captured at startup; restart voice to refresh them. Sessions end after five minutes or a chart/record context change.'),
             h('p', 'Voice is read only. It cannot place trades or read your private manual page account. The displayed saved outcome is historical; voice does not create a new assessment.'),
+            savedVoiceDetails,
           ]),
           h('label', [
             'Selected decision ',
@@ -1800,21 +1879,13 @@ createApp({
               disabled: microphoneActive.value,
               onChange: (event) => { voiceDecisionId.value = event.target.value },
             }, [
-              h('option', { value: '' }, 'Choose a decision'),
+            h('option', { value: '' }, 'Current workstation (no saved decision)'),
               ...savedDecisions.value.map((item) => h('option', { value: item.decision_id },
-                `${item.symbol} ${item.cutoff_utc} · ${item.decision_id}`)),
+                `${item.symbol} · ${item.interval} · ${item.cutoff_utc} · ${item.analyst.action ?? 'assessment'}`)),
             ]),
           ]),
-          selectedVoiceDecision ? h('div', { 'data-testid': 'voice-decision-summary' }, [
-            h('p', `${selectedVoiceDecision.symbol} ${selectedVoiceDecision.interval} · ${selectedVoiceDecision.cutoff_utc}`),
-            h('p', `Analyst: ${selectedVoiceDecision.analyst.action ?? 'no proposal'} · reviewer: ${selectedVoiceDecision.reviewer.verdict ?? 'no verdict'}`),
-            h('p', `Paper outcome: ${selectedVoiceDecision.paper_outcome.status}${selectedVoiceDecision.paper_outcome.reason ? ` · ${selectedVoiceDecision.paper_outcome.reason}` : ''}`),
-            selectedVoiceDecision.paper_outcome.fill_id
-              ? h('p', `Fill ${selectedVoiceDecision.paper_outcome.fill_id}: ${selectedVoiceDecision.paper_outcome.order_quantity} shares at $${selectedVoiceDecision.paper_outcome.fill_price} · cash $${selectedVoiceDecision.paper_outcome.cash_after_fill} · shares ${selectedVoiceDecision.paper_outcome.shares_after_fill}`)
-              : h('p', 'No recorded fill for this decision.'),
-          ]) : h('p', 'No saved decision selected.'),
           h('div', { class: 'paper-actions' }, [
-            h('button', { type: 'button', disabled: !voiceDecisionId.value || !['Idle', 'Ended', 'Failed', 'Disconnected'].includes(voiceStatus.value),
+            h('button', { type: 'button', disabled: !['Idle', 'Ended', 'Failed', 'Disconnected'].includes(voiceStatus.value),
               onClick: startVoice, 'data-testid': 'start-voice' }, 'Start voice'),
             h('button', { type: 'button', disabled: ['Idle', 'Ended', 'Failed', 'Disconnected', 'Ending…'].includes(voiceStatus.value),
               onClick: endVoice, 'data-testid': 'end-voice' }, 'End voice'),
@@ -1824,26 +1895,27 @@ createApp({
           voiceError.value ? h('p', { class: 'error', role: 'alert' }, voiceError.value) : null,
           voiceInputTranscript.value ? h('p', { 'data-testid': 'voice-question' }, `You said: ${voiceInputTranscript.value}`) : null,
           voiceOutputTranscript.value ? h('p', { 'data-testid': 'voice-answer' }, `Voice answer: ${voiceOutputTranscript.value}`) : null,
-          h('audio', { ref: voiceAudio, controls: true, autoplay: true, 'aria-label': 'Voice answer' }),
+          !['Idle','Ended','Failed','Disconnected'].includes(voiceStatus.value) ? h('p', {'data-testid':'voice-playback','aria-live':'polite'},voicePlayback.value) : null,
+          voiceContextTime.value ? h('p', {'data-testid':'voice-context-time'},`Context captured ${voiceContextTime.value}`) : null,
+          h('audio', { ref: voiceAudio, controls: true, autoplay: true, style: {display:['No audio received','Audio stopped'].includes(voicePlayback.value) ? 'none' : null}, 'aria-label': 'Voice answer',onPlaying:()=>{if(voicePeer && !voiceAudio.value.paused)voicePlayback.value='Playing received audio'},onPause:()=>{if(voicePeer && voicePlayback.value==='Playing received audio')voicePlayback.value='Audio paused'} }),
         ])
 
       const chatPanel = h('section', {
-        class: 'chat-panel',
+        class: `chat-panel${voicePanelVisible ? ' has-voice' : ''}`,
         'aria-labelledby': 'chat-title',
       }, [
         h('div', { class: 'chat-heading' }, [
           h(FeatureHelp, { helpId: 'chat', title: 'Decision assistant', label: 'Chat', headingId: 'chat-title' }, () => [
-            h('p', 'Type a question and Send. Ask for the strategy rules or explicitly request an assessment of the selected completed chart. Each message captures that chart context; only an assessment request calls the analyst/reviewer pipeline.'),
+            h('p', 'Type a question and Send. Ask about source age/status, Strategy cash and bot outcomes, saved backtests, or strategy rules. Explicit chart assessments use the selected completed chart image; general questions remain available without one. Only an assessment request calls the analyst/reviewer pipeline.'),
             h('p', 'Responses are advisory and cannot place trades. Tool arguments/results can be expanded in each response. Ask to compare with an earlier assessment in this conversation; New chat starts separate conversation memory. Reload or backend restart also starts fresh conversation memory; saved decisions remain stored.'),
-            h('p', 'Your private manual account is excluded from chart captures and provider evidence. Saved-decision voice below discusses an existing record; it does not execute or assess a new trade.'),
+            h('p', 'Your private manual account is excluded from chart captures and provider evidence. Use the microphone button for Live voice options, then choose context and Start voice. Voice explains facts captured at startup and an optional saved decision; it cannot execute or assess a new trade. The question mark offers editable example questions. Enter sends; Shift+Enter adds a line.'),
           ]),
           h('span', { class: chatLoading.value ? 'state-badge state-on' : 'state-badge' },
             chatLoading.value ? 'Working' : 'Ready'),
-          h('button', { type: 'button', class: 'secondary-button', onClick: newChat,
-            'data-testid': 'new-chat' }, 'New chat'),
         ]),
-        h('div', { class: 'chat-messages', 'aria-live': 'polite', 'data-testid': 'chat-messages' },
+        h('div', { ref: chatTranscript, class: 'chat-messages', 'aria-live': 'polite', 'data-testid': 'chat-messages' },
           chatMessages.value.map((message) => h('article', {
+            key: message.id,
             class: `chat-message chat-message-${message.role}`,
             'data-testid': `chat-${message.role}-message`,
           }, [
@@ -1870,30 +1942,61 @@ createApp({
         chatError.value
           ? h('p', { class: 'error', role: 'alert', 'data-testid': 'chat-error' }, chatError.value)
           : null,
+        voicePanel,
         h('form', { class: 'chat-form', onSubmit: sendChat }, [
           h('label', [
-            h('span', 'Message'),
+            h('span', { class: 'visually-hidden' }, 'Message'),
             h('textarea', {
               'aria-label': 'Chat message',
               maxlength: '2000',
-              rows: '3',
-              placeholder: 'Explain the wait rule, or assess this chart…',
+              rows: '2',
+              placeholder: 'Ask a question…',
               value: chatInput.value,
               disabled: chatLoading.value || decisionLoading.value,
               onInput: (event) => { chatInput.value = event.target.value },
               onKeydown: (event) => {
-                if (event.key === 'Enter' && !event.shiftKey) sendChat(event)
+                if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) sendChat(event)
               },
             }),
           ]),
+          h('div', { class: 'chat-composer-actions' }, [
+            h('button', { type: 'button', class: `chat-icon-button${voiceBusy ? ' is-recording' : ''}`,
+              'data-testid': 'chat-voice-toggle', 'aria-label': voiceBusy ? 'End live voice' : 'Live voice options',
+              title: voiceBusy ? 'End live voice' : 'Live voice options',
+              'aria-expanded': String(voicePanelVisible), 'aria-controls': 'chat-live-voice',
+              onClick: () => { chatSuggestionsOpen.value = false; if (voiceBusy) endVoice(); else voicePanelOpen.value = !voicePanelOpen.value } }, [workspaceIcon('microphone')]),
+            h('div', { ref: chatSuggestions, class: 'chat-suggestions',
+              onFocusout: event => { if (event.relatedTarget && !chatSuggestions.value?.contains(event.relatedTarget)) chatSuggestionsOpen.value = false },
+              onKeydown: event => {
+                if (event.key === 'Escape' && chatSuggestionsOpen.value) {
+                  event.preventDefault(); event.stopPropagation(); chatSuggestionsOpen.value = false
+                  nextTick(() => chatSuggestions.value?.querySelector('button')?.focus())
+                }
+              } }, [
+              h('button', { type: 'button', class: 'chat-icon-button', 'data-testid': 'chat-suggestions-toggle',
+                'aria-label': 'Question suggestions', title: 'Question suggestions',
+                'aria-expanded': String(chatSuggestionsOpen.value), 'aria-controls': 'chat-question-suggestions',
+                disabled: chatLoading.value || decisionLoading.value,
+                onClick: () => {
+                  chatSuggestionsOpen.value = !chatSuggestionsOpen.value
+                  if (chatSuggestionsOpen.value) nextTick(() => chatSuggestions.value?.querySelector('[data-chat-question]')?.focus())
+                } }, [workspaceIcon('question')]),
+              chatSuggestionsOpen.value ? h('div', { id: 'chat-question-suggestions', class: 'chat-suggestions-panel', role: 'group', 'aria-label': 'Question suggestions' }, [
+                h('strong', 'Question suggestions'),
+                ...CHAT_SUGGESTIONS.map(([label, question]) => h('button', { type: 'button', 'data-chat-question': question,
+                  onClick: () => { chatInput.value = question; chatSuggestionsOpen.value = false; nextTick(() => document.querySelector('[aria-label="Chat message"]')?.focus()) } }, label)),
+              ]) : null,
+            ]),
           h('button', {
-            class: 'replay-button',
+            class: 'chat-icon-button chat-send-button',
+            'aria-label': 'Send message', title: 'Send message',
             type: 'submit',
-            disabled: chatLoading.value || decisionLoading.value || chartContextLoading.value || !selected || !chatInput.value.trim(),
+            disabled: chatLoading.value || decisionLoading.value || !chatInput.value.trim(),
             'data-testid': 'chat-send',
-          }, chatLoading.value ? 'Capturing and asking…' : 'Send'),
+          }, [workspaceIcon('send'), h('span', { class: 'visually-hidden' }, 'Send')]),
+          ]),
         ]),
-        voicePanel,
+        h('p', { class: 'chat-footer-note' }, 'Advisory only · No orders from Chat'),
       ])
 
       const watchlistPanel = h('section', { class: 'watchlist-panel', 'aria-label': 'Watchlist symbols' }, [
@@ -2096,36 +2199,41 @@ h('footer', { class: 'attribution' }, [
             ]),
 
           ]),
-          h('aside', { ref: workspacePanel, id: 'workspace-panel', class: 'workspace-sidebar workspace-panel',
+          h('aside', { ref: workspacePanel, id: 'workspace-panel', class: `workspace-sidebar workspace-panel${activeWorkspace.value === 'chat' ? ' is-chat' : ''}`,
             hidden: !activeWorkspace.value, 'data-testid': 'workspace-panel',
             'aria-labelledby': 'workspace-panel-title' }, [
             h('div', { class: 'workspace-panel-header' }, [
               h('div', [h('h2', { id: 'workspace-panel-title' }, WORKSPACE_MENUS.find(menu => menu.id === activeWorkspace.value)?.label ?? 'Workspace'),
                 h('p', `${symbol.value} · ${timeframe.value} · ${mode.value === 'replay' ? 'Replay' : 'Live / history'}`)]),
-              h('button', { type: 'button', class: 'workspace-close', 'aria-label': 'Close workspace panel',
-                'data-testid': 'workspace-close', onClick: closeWorkspace }, '×'),
+              h('div', { class: 'workspace-panel-header-actions' }, [
+                activeWorkspace.value === 'chat' ? h('button', { type: 'button', class: 'chat-icon-button', onClick: newChat,
+                  'aria-label': 'New chat', title: 'New chat', 'data-testid': 'new-chat' }, [workspaceIcon('compose'), h('span', { class: 'visually-hidden' }, 'New chat')]) : null,
+                h('button', { type: 'button', class: 'workspace-close', 'aria-label': 'Close workspace panel',
+                  'data-testid': 'workspace-close', onClick: closeWorkspace }, '×'),
+              ]),
             ]),
             h('section', { hidden: activeWorkspace.value !== 'watchlist', 'data-workspace-menu': 'watchlist' }, [watchlistPanel]),
             h('section', { hidden: activeWorkspace.value !== 'indicators', 'data-workspace-menu': 'indicators' }, [
               workspaceTabs('indicators', INDICATOR_TABS, indicatorTab.value),
-              workspaceView('indicators','setup',indicatorTab.value,indicatorPanel,'indicator-dock','indicator-dock'),
-              workspaceView('indicators','strategy',indicatorTab.value,strategyPanel),
+              workspaceView('indicators','setup',indicatorTab.value,
+                h('div', { class: 'indicator-setup-content' }, [indicatorPanel, strategyPanel]),'indicator-dock','indicator-dock'),
               workspaceView('indicators','decisions',indicatorTab.value,decisionPanel),
-              workspaceView('indicators','backtesting',indicatorTab.value,
-                h(BacktestPanel, { key: 'backtest-workspace', embedded: true,
-                  active: activeWorkspace.value === 'indicators' && indicatorTab.value === 'backtesting', chartContext: {
-                  symbol: symbol.value, timeframe: timeframe.value,
-                  start: candles.value[0]?.timestamp,
-                  end: candles.value.length ? new Date(Math.min(Date.now(),
-                    Date.parse(candles.value.at(-1).timestamp) + ({ '1m':60,'5m':300,'15m':900,'1h':3600,'1d':86400 }[timeframe.value]*1000))).toISOString() : null,
-                  fast: preview.fastWindow, slow: preview.slowWindow, quantity: preview.quantity,
-                } })),
+              workspaceView('indicators','bot',indicatorTab.value,paperBotPanel),
             ]),
             h('section', { hidden: activeWorkspace.value !== 'paper', 'data-workspace-menu': 'paper' }, [paperPanel]),
             h('section', { hidden: activeWorkspace.value !== 'details', 'data-workspace-menu': 'details' }, [
               workspaceTabs('details', DETAIL_TABS, detailTab.value),
               workspaceView('details','candle',detailTab.value,inspectorPanel,'candle-inspector-dock'),
               workspaceView('details','feed',detailTab.value,feedPanel),
+              workspaceView('details','backtesting',detailTab.value,
+                h(BacktestPanel, { key: 'backtest-workspace', embedded: true,
+                  active: activeWorkspace.value === 'details' && detailTab.value === 'backtesting', chartContext: {
+                  symbol: symbol.value, timeframe: timeframe.value,
+                  start: candles.value[0]?.timestamp,
+                  end: candles.value.length ? new Date(Math.min(Date.now(),
+                    Date.parse(candles.value.at(-1).timestamp) + ({ '1m':60,'5m':300,'15m':900,'1h':3600,'1d':86400 }[timeframe.value]*1000))).toISOString() : null,
+                  fast: preview.fastWindow, slow: preview.slowWindow, quantity: preview.quantity,
+                } })),
             ]),
             h('section', { hidden: activeWorkspace.value !== 'chat', 'data-workspace-menu': 'chat' }, [chatPanel]),
           ]),

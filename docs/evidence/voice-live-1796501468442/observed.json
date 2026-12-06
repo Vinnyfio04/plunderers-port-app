@@ -1,0 +1,256 @@
+{
+  "provenance": "Real Live API, synthetic prerecorded microphone, isolated constructed Strategy activity; physical devices untested",
+  "passed": true,
+  "stats": {
+    "sent": 20948,
+    "received": 57605,
+    "peak": 0.5072481632232666,
+    "audioTime": 13.347511,
+    "time_to_first_audio_ms": 8057.700000047684,
+    "events": [
+      {
+        "type": "session.started",
+        "at": 14928
+      },
+      {
+        "type": "session.input_transcript.delta",
+        "delta": "What",
+        "start_ms": 600,
+        "end_ms": 800,
+        "at": 16661.5
+      },
+      {
+        "type": "session.input_transcript.delta",
+        "delta": " is the",
+        "start_ms": 800,
+        "end_ms": 1000,
+        "at": 16803.900000095367
+      },
+      {
+        "type": "session.input_transcript.delta",
+        "delta": " current",
+        "start_ms": 1200,
+        "end_ms": 1400,
+        "at": 17183.400000095367
+      },
+      {
+        "type": "session.input_transcript.delta",
+        "delta": " strategy",
+        "start_ms": 1800,
+        "end_ms": 2000,
+        "at": 17785.099999904633
+      },
+      {
+        "type": "session.input_transcript.delta",
+        "delta": " cash",
+        "start_ms": 2200,
+        "end_ms": 2400,
+        "at": 18186.700000047684
+      },
+      {
+        "type": "session.input_transcript.delta",
+        "delta": " balance",
+        "start_ms": 2600,
+        "end_ms": 2800,
+        "at": 18727.599999904633
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": "The Strategy",
+        "start_ms": 2800,
+        "end_ms": 3000,
+        "at": 18991.099999904633
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": " paper",
+        "start_ms": 3400,
+        "end_ms": 3600,
+        "at": 19647.900000095367
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": " account",
+        "start_ms": 3600,
+        "end_ms": 3800,
+        "at": 19806.5
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": " shows",
+        "start_ms": 4200,
+        "end_ms": 4400,
+        "at": 20356.400000095367
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": " ninety-nine",
+        "start_ms": 4600,
+        "end_ms": 4800,
+        "at": 20739.700000047684
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": " thousand",
+        "start_ms": 5200,
+        "end_ms": 5400,
+        "at": 21345.400000095367
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": " five",
+        "start_ms": 5600,
+        "end_ms": 5800,
+        "at": 21754.5
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": " hundred",
+        "start_ms": 6000,
+        "end_ms": 6200,
+        "at": 22155.799999952316
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": " and",
+        "start_ms": 6200,
+        "end_ms": 6400,
+        "at": 22356
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": " twenty",
+        "start_ms": 6400,
+        "end_ms": 6600,
+        "at": 22548.099999904633
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": " dollars",
+        "start_ms": 6800,
+        "end_ms": 7000,
+        "at": 22978.400000095367
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": " in",
+        "start_ms": 7200,
+        "end_ms": 7400,
+        "at": 23356.599999904633
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": " cash.",
+        "start_ms": 7400,
+        "end_ms": 7600,
+        "at": 23540.700000047684
+      },
+      {
+        "type": "session.input_transcript.delta",
+        "delta": "Why",
+        "start_ms": 8000,
+        "end_ms": 8200,
+        "at": 24055.700000047684
+      },
+      {
+        "type": "session.input_transcript.delta",
+        "delta": " was",
+        "start_ms": 8200,
+        "end_ms": 8400,
+        "at": 24268.299999952316
+      },
+      {
+        "type": "session.input_transcript.delta",
+        "delta": " the",
+        "start_ms": 8400,
+        "end_ms": 8600,
+        "at": 24424.200000047684
+      },
+      {
+        "type": "session.input_transcript.delta",
+        "delta": " latest",
+        "start_ms": 8800,
+        "end_ms": 9000,
+        "at": 24889.200000047684
+      },
+      {
+        "type": "session.input_transcript.delta",
+        "delta": " bot",
+        "start_ms": 9000,
+        "end_ms": 9200,
+        "at": 25002.599999904633
+      },
+      {
+        "type": "session.input_transcript.delta",
+        "delta": " action",
+        "start_ms": 9400,
+        "end_ms": 9600,
+        "at": 25418.799999952316
+      },
+      {
+        "type": "session.input_transcript.delta",
+        "delta": " skipped",
+        "start_ms": 9800,
+        "end_ms": 10000,
+        "at": 25969.599999904633
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": "It was",
+        "start_ms": 10000,
+        "end_ms": 10200,
+        "at": 26163.599999904633
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": " skipped",
+        "start_ms": 10200,
+        "end_ms": 10400,
+        "at": 26344.5
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": " because",
+        "start_ms": 10600,
+        "end_ms": 10800,
+        "at": 26762.700000047684
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": " the",
+        "start_ms": 10800,
+        "end_ms": 11000,
+        "at": 26963.200000047684
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": " source",
+        "start_ms": 11000,
+        "end_ms": 11200,
+        "at": 27365.700000047684
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": " receipt",
+        "start_ms": 11400,
+        "end_ms": 11600,
+        "at": 27636.099999904633
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": " was",
+        "start_ms": 11800,
+        "end_ms": 12000,
+        "at": 27953.900000095367
+      },
+      {
+        "type": "session.output_transcript.delta",
+        "delta": " stale,",
+        "start_ms": 12000,
+        "end_ms": 12200,
+        "at": 28126.5
+      }
+    ],
+    "liveTracks": 1
+  }
+}

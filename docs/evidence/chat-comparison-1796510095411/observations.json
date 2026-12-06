@@ -1,0 +1,2105 @@
+[
+  {
+    "question": "What does WAIT mean in this app?",
+    "text": "AssistantDecision rules: Buy requires an upward SMA crossover while flat, sufficient visual evidence, reviewer acceptance, enough Strategy buying power for the full configured quantity, and compliance with share limits. Sell or close requires a downward SMA crossover, sufficient visual evidence, reviewer acceptance, and an existing long paper position. Hold requires an existing position and no crossover. Wait requires a flat position without an upward crossover. Neither creates an order. A comparable completed-candle SMA crossover calculation must be available; missing indicator history cannot authorize an action. Missing, unreadable, conflicting, stale, timed-out, or reviewer-rejected evidence makes an assessment ineligible.Ticker AAPL · live · chart time 2026-11-09T14:32:00ZTool 1: explain_decision_rulesArguments{\"topic\":\"What does WAIT mean in this app?\"}Returned result{\n  \"status\": \"ok\",\n  \"topic\": \"What does WAIT mean in this app?\",\n  \"advisory_only\": true,\n  \"rules\": [\n    \"Buy requires an upward SMA crossover while flat, sufficient visual evidence, reviewer acceptance, enough Strategy buying power for the full configured quantity, and compliance with share limits.\",\n    \"Sell or close requires a downward SMA crossover, sufficient visual evidence, reviewer acceptance, and an existing long paper position.\",\n    \"Hold requires an existing position and no crossover. Wait requires a flat position without an upward crossover. Neither creates an order.\",\n    \"A comparable completed-candle SMA crossover calculation must be available; missing indicator history cannot authorize an action.\",\n    \"Missing, unreadable, conflicting, stale, timed-out, or reviewer-rejected evidence makes an assessment ineligible.\"\n  ]\n}",
+    "result": {
+      "status": "ok",
+      "topic": "What does WAIT mean in this app?",
+      "advisory_only": true,
+      "rules": [
+        "Buy requires an upward SMA crossover while flat, sufficient visual evidence, reviewer acceptance, enough Strategy buying power for the full configured quantity, and compliance with share limits.",
+        "Sell or close requires a downward SMA crossover, sufficient visual evidence, reviewer acceptance, and an existing long paper position.",
+        "Hold requires an existing position and no crossover. Wait requires a flat position without an upward crossover. Neither creates an order.",
+        "A comparable completed-candle SMA crossover calculation must be available; missing indicator history cannot authorize an action.",
+        "Missing, unreadable, conflicting, stale, timed-out, or reviewer-rejected evidence makes an assessment ineligible."
+      ]
+    }
+  },
+  {
+    "question": "Run the decision on the chart I'm looking at. What do you recommend?",
+    "text": "AssistantAAPL at 2026-11-09T14:32:00Z: the chart assessment returned wait with probability 82%. Python crossover: downward; reviewer: accept. Final check: passed.  This is advisory only.Ticker AAPL · live · chart time 2026-11-09T14:32:00Z · choice wait · probability 82%Tool 1: assess_current_chartArguments{\"compare_with_previous\":false}Returned result{\n  \"status\": \"ok\",\n  \"data_mode\": \"live\",\n  \"ticker\": \"AAPL\",\n  \"interval\": \"1m\",\n  \"chart_time\": \"2026-11-09T14:32:00Z\",\n  \"snapshot_id\": \"snap_628f89d9c166485eb9dbe8f210b47403\",\n  \"choice\": \"wait\",\n  \"probability\": 0.82,\n  \"python_crossover\": \"downward\",\n  \"reviewer_verdict\": \"accept\",\n  \"eligible_for_automation\": false,\n  \"assessment_passed\": true,\n  \"capture_url\": \"/api/decisions/dec_0d6585d7ce9a49dabd065133180d0aab/capture\",\n  \"decision\": {\n    \"decision_id\": \"dec_0d6585d7ce9a49dabd065133180d0aab\",\n    \"snapshot\": {\n      \"account_context\": \"Actual backend-owned Strategy paper account at assessment time; private page account excluded. Advisory only.\",\n      \"account_fingerprint\": \"2797f83a16d1773f78b8e2d86a115e51b94906656bbe3f1b519dafced64f54d4\",\n      \"candles\": [\n        {\n          \"close\": 10,\n          \"high\": 11,\n          \"low\": 9,\n          \"open\": 9,\n          \"timestamp\": \"2026-11-09T14:30:00Z\",\n          \"volume\": 100\n        },\n        {\n          \"close\": 12,\n          \"high\": 13,\n          \"low\": 10,\n          \"open\": 10,\n          \"timestamp\": \"2026-11-09T14:31:00Z\",\n          \"volume\": 100\n        },\n        {\n          \"close\": 9,\n          \"high\": 12,\n          \"low\": 8,\n          \"open\": 12,\n          \"timestamp\": \"2026-11-09T14:32:00Z\",\n          \"volume\": 100\n        }\n      ],\n      \"chart_range\": {\n        \"candles\": 3,\n        \"end\": \"2026-11-09T14:32:00Z\",\n        \"start\": \"2026-11-09T14:30:00Z\"\n      },\n      \"completion\": [\n        {\n          \"available_minutes\": 1,\n          \"coverage_complete\": true,\n          \"expected_minutes\": 1,\n          \"interval_ended\": true,\n          \"session\": \"2026-11-09\",\n          \"session_close\": \"2026-11-09T21:00:00Z\",\n          \"session_open\": \"2026-11-09T14:30:00Z\",\n          \"timestamp\": \"2026-11-09T14:30:00Z\",\n          \"volume_known\": true\n        },\n        {\n          \"available_minutes\": 1,\n          \"coverage_complete\": true,\n          \"expected_minutes\": 1,\n          \"interval_ended\": true,\n          \"session\": \"2026-11-09\",\n          \"session_close\": \"2026-11-09T21:00:00Z\",\n          \"session_open\": \"2026-11-09T14:30:00Z\",\n          \"timestamp\": \"2026-11-09T14:31:00Z\",\n          \"volume_known\": true\n        },\n        {\n          \"available_minutes\": 1,\n          \"coverage_complete\": true,\n          \"expected_minutes\": 1,\n          \"interval_ended\": true,\n          \"session\": \"2026-11-09\",\n          \"session_close\": \"2026-11-09T21:00:00Z\",\n          \"session_open\": \"2026-11-09T14:30:00Z\",\n          \"timestamp\": \"2026-11-09T14:32:00Z\",\n          \"volume_known\": true\n        }\n      ],\n      \"created_at\": \"2026-12-05T22:35:07.800936Z\",\n      \"cutoff\": \"2026-11-09T14:32:00Z\",\n      \"data_mode\": \"live\",\n      \"evidence_hash\": \"f78c7de6b9fe43157354978413ba53d4f7696426db7a978b3999b299a3c03ec1\",\n      \"evidence_hash_version\": 2,\n      \"expires_at\": \"2026-12-05T22:36:07.800936Z\",\n      \"indicators\": [\n        {\n          \"created_at_utc\": \"2026-12-05T22:34:56.300209Z\",\n          \"indicator_id\": 1,\n          \"name\": \"Fast SMA\",\n          \"settings\": {\n            \"window\": 1\n          },\n          \"symbol\": \"AAPL\",\n          \"timeframe\": \"1m\",\n          \"type\": \"sma\",\n          \"units\": \"price\",\n          \"values\": [\n            {\n              \"timestamp\": \"2026-11-09T14:30:00Z\",\n              \"value\": 10\n            },\n            {\n              \"timestamp\": \"2026-11-09T14:31:00Z\",\n              \"value\": 12\n            },\n            {\n              \"timestamp\": \"2026-11-09T14:32:00Z\",\n              \"value\": 9\n            }\n          ]\n        },\n        {\n          \"created_at_utc\": \"2026-12-05T22:34:58.180088Z\",\n          \"indicator_id\": 2,\n          \"name\": \"Slow SMA\",\n          \"settings\": {\n            \"window\": 2\n          },\n          \"symbol\": \"AAPL\",\n          \"timeframe\": \"1m\",\n          \"type\": \"sma\",\n          \"units\": \"price\",\n          \"values\": [\n            {\n              \"timestamp\": \"2026-11-09T14:30:00Z\",\n              \"value\": null\n            },\n            {\n              \"timestamp\": \"2026-11-09T14:31:00Z\",\n              \"value\": 11\n            },\n            {\n              \"timestamp\": \"2026-11-09T14:32:00Z\",\n              \"value\": 10.5\n            }\n          ]\n        }\n      ],\n      \"interval\": \"1m\",\n      \"market_context\": {\n        \"daily_watermark\": null,\n        \"data_kind\": \"test\",\n        \"feed_status\": \"unknown\",\n        \"interval_watermark\": null,\n        \"latest_receipt_time\": null,\n        \"latest_source_time\": \"2026-11-09T14:32:00Z\",\n        \"market\": {\n          \"label\": \"Market closed\",\n          \"next_open\": \"2026-12-07T14:30:00Z\",\n          \"session_close\": \"2026-12-04T21:00:00Z\",\n          \"session_open\": \"2026-12-04T14:30:00Z\",\n          \"status\": \"closed\",\n          \"timezone\": \"America/New_York\"\n        },\n        \"source\": \"TEST DATA CSV development fixture\",\n        \"watermark\": null\n      },\n      \"paper_position\": {\n        \"account_id\": \"strategy_ff6cbb10ec274509a68ffc51772e422e\",\n        \"average_cost\": null,\n        \"cash\": 100000,\n        \"order_count\": 0,\n        \"shares\": 0\n      },\n      \"purpose\": \"chat_context\",\n      \"python_crossover\": {\n        \"available\": true,\n        \"current\": {\n          \"fast\": 9,\n          \"slow\": 10.5,\n          \"timestamp\": \"2026-11-09T14:32:00Z\"\n        },\n        \"fast\": \"Fast SMA\",\n        \"previous\": {\n          \"fast\": 12,\n          \"slow\": 11,\n          \"timestamp\": \"2026-11-09T14:31:00Z\"\n        },\n        \"signal\": \"downward\",\n        \"slow\": \"Slow SMA\"\n      },\n      \"quantity\": 1,\n      \"readiness\": {\n        \"code\": \"ready\",\n        \"message\": \"SMA evidence is ready for assessment.\",\n        \"ready\": true\n      },\n      \"schema_version\": 2,\n      \"sma_pair\": {\n        \"fast_id\": 1,\n        \"slow_id\": 2\n      },\n      \"snapshot_id\": \"snap_628f89d9c166485eb9dbe8f210b47403\",\n      \"strategy_account\": {\n        \"account_id\": \"strategy_ff6cbb10ec274509a68ffc51772e422e\",\n        \"average_cost\": null,\n        \"buying_power_cents\": 10000000,\n        \"cash\": 100000,\n        \"cash_cents\": 10000000,\n        \"cost_basis_cents\": 0,\n        \"execution_enabled\": false,\n        \"max_order_shares\": 100,\n        \"max_position_shares\": 1000,\n        \"name\": \"Strategy paper account\",\n        \"observed_at\": \"2026-12-05T22:35:07.800406Z\",\n        \"order_count\": 0,\n        \"pending_orders\": [],\n        \"realized_pnl_cents\": 0,\n        \"reserved_cash_cents\": 0,\n        \"shares\": 0,\n        \"state_updated_at\": \"2026-12-05T22:35:04.786901Z\",\n        \"symbol\": \"AAPL\",\n        \"version\": 1\n      },\n      \"strategy_version\": \"sma-long-only-v1\",\n      \"symbol\": \"AAPL\"\n    },\n    \"questions\": [\n      {\n        \"type\": \"choice\",\n        \"name\": \"action\",\n        \"instructions\": \"Which action fits this paper position and the strategy rules? Buy adds shares, sell reduces the position, hold keeps an open position, wait stays flat, and close exits the entire position.\",\n        \"choices\": [\n          {\n            \"value\": \"buy\",\n            \"description\": \"Add whole shares.\"\n          },\n          {\n            \"value\": \"sell\",\n            \"description\": \"Reduce an open long position.\"\n          },\n          {\n            \"value\": \"hold\",\n            \"description\": \"Keep an open position unchanged.\"\n          },\n          {\n            \"value\": \"wait\",\n            \"description\": \"Stay flat with no position.\"\n          },\n          {\n            \"value\": \"close\",\n            \"description\": \"Exit the entire open position.\"\n          }\n        ]\n      },\n      {\n        \"type\": \"choice\",\n        \"name\": \"crossover\",\n        \"instructions\": \"At the selected candle, is an upward crossover, a downward crossover, or no crossover visible? Choose unreadable if the image cannot be assessed.\",\n        \"choices\": [\n          {\n            \"value\": \"upward\",\n            \"description\": \"Fast SMA crossed above slow SMA.\"\n          },\n          {\n            \"value\": \"downward\",\n            \"description\": \"Fast SMA crossed below slow SMA.\"\n          },\n          {\n            \"value\": \"none\",\n            \"description\": \"No crossover is visible at the cutoff.\"\n          },\n          {\n            \"value\": \"unreadable\",\n            \"description\": \"The chart cannot be read reliably.\"\n          }\n        ]\n      },\n      {\n        \"type\": \"choice\",\n        \"name\": \"evidence\",\n        \"instructions\": \"Is the visible chart sufficient to assess the signal at the cutoff?\",\n        \"choices\": [\n          {\n            \"value\": \"sufficient\",\n            \"description\": \"The visible chart is sufficient.\"\n          },\n          {\n            \"value\": \"insufficient\",\n            \"description\": \"More visible history or detail is needed.\"\n          },\n          {\n            \"value\": \"unreadable\",\n            \"description\": \"The image cannot be read.\"\n          }\n        ]\n      }\n    ],\n    \"answers\": [\n      {\n        \"name\": \"action\",\n        \"choice\": \"wait\",\n        \"type\": \"choice\",\n        \"probability\": 0.82\n      },\n      {\n        \"name\": \"crossover\",\n        \"choice\": \"downward\",\n        \"type\": \"choice\"\n      },\n      {\n        \"name\": \"evidence\",\n        \"choice\": \"sufficient\",\n        \"type\": \"choice\"\n      }\n    ],\n    \"provider\": \"test\",\n    \"model\": \"smoke-model\",\n    \"image\": {\n      \"mime_type\": \"image/png\",\n      \"width\": 872,\n      \"height\": 576,\n      \"sha256\": \"8234488f14156cce09c32b3dc9ecb526247274390f71e50a0d6c335381abd73e\"\n    },\n    \"capture_url\": \"/api/decisions/dec_0d6585d7ce9a49dabd065133180d0aab/capture\",\n    \"eligible_for_automation\": false,\n    \"eligibility_reasons\": [],\n    \"paper_orders_unchanged\": true,\n    \"reviewer_model\": \"smoke-model\",\n    \"review_questions\": [\n      {\n        \"type\": \"choice\",\n        \"name\": \"verdict\",\n        \"instructions\": \"Review the analyst's actual action and chart answers against the frozen snapshot and backend facts. Accept only when the image supports the signal, the action follows the simple SMA strategy, and the paper account can support the full configured quantity when buying. Use the supplied risk limits.\",\n        \"choices\": [\n          {\n            \"value\": \"accept\",\n            \"description\": \"Proposal is supported.\"\n          },\n          {\n            \"value\": \"reject_insufficient_cash\",\n            \"description\": \"Cannot afford the configured entry.\"\n          },\n          {\n            \"value\": \"reject_unsupported_signal\",\n            \"description\": \"Signal or action is unsupported.\"\n          },\n          {\n            \"value\": \"reject_insufficient_evidence\",\n            \"description\": \"Chart evidence is inadequate.\"\n          },\n          {\n            \"value\": \"reject_other\",\n            \"description\": \"Another issue prevents acceptance.\"\n          }\n        ]\n      }\n    ],\n    \"reviewer_answers\": [\n      {\n        \"type\": \"choice\",\n        \"name\": \"verdict\",\n        \"choice\": \"accept\"\n      }\n    ],\n    \"final_check\": {\n      \"action\": \"wait\",\n      \"reviewer_verdict\": \"accept\",\n      \"facts\": {\n        \"symbol\": \"AAPL\",\n        \"cutoff\": \"2026-11-09T14:32:00Z\",\n        \"price\": 9,\n        \"cash\": 100000,\n        \"shares\": 0,\n        \"one_share_affordable\": true,\n        \"quantity\": 1,\n        \"estimated_cost_cents\": 900,\n        \"buying_power_cents\": 10000000,\n        \"full_quantity_affordable\": true,\n        \"max_order_shares\": 100,\n        \"max_position_shares\": 1000,\n        \"pending_orders\": [],\n        \"python_crossover\": {\n          \"available\": true,\n          \"current\": {\n            \"fast\": 9,\n            \"slow\": 10.5,\n            \"timestamp\": \"2026-11-09T14:32:00Z\"\n          },\n          \"fast\": \"Fast SMA\",\n          \"previous\": {\n            \"fast\": 12,\n            \"slow\": 11,\n            \"timestamp\": \"2026-11-09T14:31:00Z\"\n          },\n          \"signal\": \"downward\",\n          \"slow\": \"Slow SMA\"\n        }\n      },\n      \"estimated_effect\": {\n        \"applied\": false,\n        \"quantity\": 0,\n        \"cash_before_cents\": 10000000,\n        \"shares_before\": 0,\n        \"cash_after_cents\": 10000000,\n        \"shares_after\": 0\n      },\n      \"rules_passed\": true,\n      \"passed\": true,\n      \"assessment\": {\n        \"assessment_passed\": true,\n        \"analyst_status\": \"completed\",\n        \"reviewer_status\": \"completed\",\n        \"assessment_status\": \"passed\",\n        \"explanation\": {\n          \"summary\": \"Wait supported by the completed-candle strategy and reviewer checks.\",\n          \"evidence\": [\n            \"AAPL 1m through 2026-11-09T14:32:00Z UTC.\",\n            \"Fast SMA 12.000000 → 9.000000; slow SMA 11.000000 → 10.500000. Crossover: downward.\",\n            \"Strategy account v1: $100000.00 available, 0 shares; configured entry 1 shares costs an estimated $9.00.\",\n            \"No entry is proposed; remain flat.\"\n          ],\n          \"reasons\": [],\n          \"basis\": \"Application explanation from recorded facts and checks; not hidden model reasoning.\",\n          \"uncertainty\": [\n            \"A chart/strategy match does not establish future profitability.\",\n            \"Simulation uses stored last prices, not executable bid/ask quotes.\"\n          ]\n        },\n        \"current_validity\": {\n          \"valid\": true,\n          \"reasons\": [],\n          \"checked_at\": \"2026-12-05T22:35:08.250416+00:00\",\n          \"expires_at\": \"2026-12-05T22:36:07.800936Z\"\n        },\n        \"execution\": {\n          \"enabled\": false,\n          \"status\": \"not_submitted\",\n          \"blocking_reasons\": [\n            \"feature_1_advisory_only\",\n            \"market_not_open\",\n            \"source_stale_or_unknown\",\n            \"live_receipt_unverified\",\n            \"constructed_feed\"\n          ],\n          \"source_age_seconds\": 2275388.262457,\n          \"account_unchanged\": true\n        },\n        \"audit\": {\n          \"schema_version\": 2,\n          \"strategy_version\": \"sma-long-only-v1\",\n          \"latency_ms\": 232,\n          \"provider_calls\": 2,\n          \"analyst_usage\": null,\n          \"reviewer_usage\": null\n        }\n      }\n    },\n    \"analyst_error\": null,\n    \"reviewer_error\": null,\n    \"assessment_passed\": true,\n    \"analyst_status\": \"completed\",\n    \"reviewer_status\": \"completed\",\n    \"assessment_status\": \"passed\",\n    \"explanation\": {\n      \"summary\": \"Wait supported by the completed-candle strategy and reviewer checks.\",\n      \"evidence\": [\n        \"AAPL 1m through 2026-11-09T14:32:00Z UTC.\",\n        \"Fast SMA 12.000000 → 9.000000; slow SMA 11.000000 → 10.500000. Crossover: downward.\",\n        \"Strategy account v1: $100000.00 available, 0 shares; configured entry 1 shares costs an estimated $9.00.\",\n        \"No entry is proposed; remain flat.\"\n      ],\n      \"reasons\": [],\n      \"basis\": \"Application explanation from recorded facts and checks; not hidden model reasoning.\",\n      \"uncertainty\": [\n        \"A chart/strategy match does not establish future profitability.\",\n        \"Simulation uses stored last prices, not executable bid/ask quotes.\"\n      ]\n    },\n    \"current_validity\": {\n      \"valid\": true,\n      \"reasons\": [],\n      \"checked_at\": \"2026-12-05T22:35:08.250416+00:00\",\n      \"expires_at\": \"2026-12-05T22:36:07.800936Z\"\n    },\n    \"execution\": {\n      \"enabled\": false,\n      \"status\": \"not_submitted\",\n      \"blocking_reasons\": [\n        \"feature_1_advisory_only\",\n        \"market_not_open\",\n        \"source_stale_or_unknown\",\n        \"live_receipt_unverified\",\n        \"constructed_feed\"\n      ],\n      \"source_age_seconds\": 2275388.262457,\n      \"account_unchanged\": true\n    },\n    \"audit\": {\n      \"schema_version\": 2,\n      \"strategy_version\": \"sma-long-only-v1\",\n      \"latency_ms\": 232,\n      \"provider_calls\": 2,\n      \"analyst_usage\": null,\n      \"reviewer_usage\": null\n    },\n    \"request_id\": \"snap_628f89d9c166485eb9dbe8f210b47403\"\n  }\n}",
+    "result": {
+      "status": "ok",
+      "data_mode": "live",
+      "ticker": "AAPL",
+      "interval": "1m",
+      "chart_time": "2026-11-09T14:32:00Z",
+      "snapshot_id": "snap_628f89d9c166485eb9dbe8f210b47403",
+      "choice": "wait",
+      "probability": 0.82,
+      "python_crossover": "downward",
+      "reviewer_verdict": "accept",
+      "eligible_for_automation": false,
+      "assessment_passed": true,
+      "capture_url": "/api/decisions/dec_0d6585d7ce9a49dabd065133180d0aab/capture",
+      "decision": {
+        "decision_id": "dec_0d6585d7ce9a49dabd065133180d0aab",
+        "snapshot": {
+          "account_context": "Actual backend-owned Strategy paper account at assessment time; private page account excluded. Advisory only.",
+          "account_fingerprint": "2797f83a16d1773f78b8e2d86a115e51b94906656bbe3f1b519dafced64f54d4",
+          "candles": [
+            {
+              "close": 10,
+              "high": 11,
+              "low": 9,
+              "open": 9,
+              "timestamp": "2026-11-09T14:30:00Z",
+              "volume": 100
+            },
+            {
+              "close": 12,
+              "high": 13,
+              "low": 10,
+              "open": 10,
+              "timestamp": "2026-11-09T14:31:00Z",
+              "volume": 100
+            },
+            {
+              "close": 9,
+              "high": 12,
+              "low": 8,
+              "open": 12,
+              "timestamp": "2026-11-09T14:32:00Z",
+              "volume": 100
+            }
+          ],
+          "chart_range": {
+            "candles": 3,
+            "end": "2026-11-09T14:32:00Z",
+            "start": "2026-11-09T14:30:00Z"
+          },
+          "completion": [
+            {
+              "available_minutes": 1,
+              "coverage_complete": true,
+              "expected_minutes": 1,
+              "interval_ended": true,
+              "session": "2026-11-09",
+              "session_close": "2026-11-09T21:00:00Z",
+              "session_open": "2026-11-09T14:30:00Z",
+              "timestamp": "2026-11-09T14:30:00Z",
+              "volume_known": true
+            },
+            {
+              "available_minutes": 1,
+              "coverage_complete": true,
+              "expected_minutes": 1,
+              "interval_ended": true,
+              "session": "2026-11-09",
+              "session_close": "2026-11-09T21:00:00Z",
+              "session_open": "2026-11-09T14:30:00Z",
+              "timestamp": "2026-11-09T14:31:00Z",
+              "volume_known": true
+            },
+            {
+              "available_minutes": 1,
+              "coverage_complete": true,
+              "expected_minutes": 1,
+              "interval_ended": true,
+              "session": "2026-11-09",
+              "session_close": "2026-11-09T21:00:00Z",
+              "session_open": "2026-11-09T14:30:00Z",
+              "timestamp": "2026-11-09T14:32:00Z",
+              "volume_known": true
+            }
+          ],
+          "created_at": "2026-12-05T22:35:07.800936Z",
+          "cutoff": "2026-11-09T14:32:00Z",
+          "data_mode": "live",
+          "evidence_hash": "f78c7de6b9fe43157354978413ba53d4f7696426db7a978b3999b299a3c03ec1",
+          "evidence_hash_version": 2,
+          "expires_at": "2026-12-05T22:36:07.800936Z",
+          "indicators": [
+            {
+              "created_at_utc": "2026-12-05T22:34:56.300209Z",
+              "indicator_id": 1,
+              "name": "Fast SMA",
+              "settings": {
+                "window": 1
+              },
+              "symbol": "AAPL",
+              "timeframe": "1m",
+              "type": "sma",
+              "units": "price",
+              "values": [
+                {
+                  "timestamp": "2026-11-09T14:30:00Z",
+                  "value": 10
+                },
+                {
+                  "timestamp": "2026-11-09T14:31:00Z",
+                  "value": 12
+                },
+                {
+                  "timestamp": "2026-11-09T14:32:00Z",
+                  "value": 9
+                }
+              ]
+            },
+            {
+              "created_at_utc": "2026-12-05T22:34:58.180088Z",
+              "indicator_id": 2,
+              "name": "Slow SMA",
+              "settings": {
+                "window": 2
+              },
+              "symbol": "AAPL",
+              "timeframe": "1m",
+              "type": "sma",
+              "units": "price",
+              "values": [
+                {
+                  "timestamp": "2026-11-09T14:30:00Z",
+                  "value": null
+                },
+                {
+                  "timestamp": "2026-11-09T14:31:00Z",
+                  "value": 11
+                },
+                {
+                  "timestamp": "2026-11-09T14:32:00Z",
+                  "value": 10.5
+                }
+              ]
+            }
+          ],
+          "interval": "1m",
+          "market_context": {
+            "daily_watermark": null,
+            "data_kind": "test",
+            "feed_status": "unknown",
+            "interval_watermark": null,
+            "latest_receipt_time": null,
+            "latest_source_time": "2026-11-09T14:32:00Z",
+            "market": {
+              "label": "Market closed",
+              "next_open": "2026-12-07T14:30:00Z",
+              "session_close": "2026-12-04T21:00:00Z",
+              "session_open": "2026-12-04T14:30:00Z",
+              "status": "closed",
+              "timezone": "America/New_York"
+            },
+            "source": "TEST DATA CSV development fixture",
+            "watermark": null
+          },
+          "paper_position": {
+            "account_id": "strategy_ff6cbb10ec274509a68ffc51772e422e",
+            "average_cost": null,
+            "cash": 100000,
+            "order_count": 0,
+            "shares": 0
+          },
+          "purpose": "chat_context",
+          "python_crossover": {
+            "available": true,
+            "current": {
+              "fast": 9,
+              "slow": 10.5,
+              "timestamp": "2026-11-09T14:32:00Z"
+            },
+            "fast": "Fast SMA",
+            "previous": {
+              "fast": 12,
+              "slow": 11,
+              "timestamp": "2026-11-09T14:31:00Z"
+            },
+            "signal": "downward",
+            "slow": "Slow SMA"
+          },
+          "quantity": 1,
+          "readiness": {
+            "code": "ready",
+            "message": "SMA evidence is ready for assessment.",
+            "ready": true
+          },
+          "schema_version": 2,
+          "sma_pair": {
+            "fast_id": 1,
+            "slow_id": 2
+          },
+          "snapshot_id": "snap_628f89d9c166485eb9dbe8f210b47403",
+          "strategy_account": {
+            "account_id": "strategy_ff6cbb10ec274509a68ffc51772e422e",
+            "average_cost": null,
+            "buying_power_cents": 10000000,
+            "cash": 100000,
+            "cash_cents": 10000000,
+            "cost_basis_cents": 0,
+            "execution_enabled": false,
+            "max_order_shares": 100,
+            "max_position_shares": 1000,
+            "name": "Strategy paper account",
+            "observed_at": "2026-12-05T22:35:07.800406Z",
+            "order_count": 0,
+            "pending_orders": [],
+            "realized_pnl_cents": 0,
+            "reserved_cash_cents": 0,
+            "shares": 0,
+            "state_updated_at": "2026-12-05T22:35:04.786901Z",
+            "symbol": "AAPL",
+            "version": 1
+          },
+          "strategy_version": "sma-long-only-v1",
+          "symbol": "AAPL"
+        },
+        "questions": [
+          {
+            "type": "choice",
+            "name": "action",
+            "instructions": "Which action fits this paper position and the strategy rules? Buy adds shares, sell reduces the position, hold keeps an open position, wait stays flat, and close exits the entire position.",
+            "choices": [
+              {
+                "value": "buy",
+                "description": "Add whole shares."
+              },
+              {
+                "value": "sell",
+                "description": "Reduce an open long position."
+              },
+              {
+                "value": "hold",
+                "description": "Keep an open position unchanged."
+              },
+              {
+                "value": "wait",
+                "description": "Stay flat with no position."
+              },
+              {
+                "value": "close",
+                "description": "Exit the entire open position."
+              }
+            ]
+          },
+          {
+            "type": "choice",
+            "name": "crossover",
+            "instructions": "At the selected candle, is an upward crossover, a downward crossover, or no crossover visible? Choose unreadable if the image cannot be assessed.",
+            "choices": [
+              {
+                "value": "upward",
+                "description": "Fast SMA crossed above slow SMA."
+              },
+              {
+                "value": "downward",
+                "description": "Fast SMA crossed below slow SMA."
+              },
+              {
+                "value": "none",
+                "description": "No crossover is visible at the cutoff."
+              },
+              {
+                "value": "unreadable",
+                "description": "The chart cannot be read reliably."
+              }
+            ]
+          },
+          {
+            "type": "choice",
+            "name": "evidence",
+            "instructions": "Is the visible chart sufficient to assess the signal at the cutoff?",
+            "choices": [
+              {
+                "value": "sufficient",
+                "description": "The visible chart is sufficient."
+              },
+              {
+                "value": "insufficient",
+                "description": "More visible history or detail is needed."
+              },
+              {
+                "value": "unreadable",
+                "description": "The image cannot be read."
+              }
+            ]
+          }
+        ],
+        "answers": [
+          {
+            "name": "action",
+            "choice": "wait",
+            "type": "choice",
+            "probability": 0.82
+          },
+          {
+            "name": "crossover",
+            "choice": "downward",
+            "type": "choice"
+          },
+          {
+            "name": "evidence",
+            "choice": "sufficient",
+            "type": "choice"
+          }
+        ],
+        "provider": "test",
+        "model": "smoke-model",
+        "image": {
+          "mime_type": "image/png",
+          "width": 872,
+          "height": 576,
+          "sha256": "8234488f14156cce09c32b3dc9ecb526247274390f71e50a0d6c335381abd73e"
+        },
+        "capture_url": "/api/decisions/dec_0d6585d7ce9a49dabd065133180d0aab/capture",
+        "eligible_for_automation": false,
+        "eligibility_reasons": [],
+        "paper_orders_unchanged": true,
+        "reviewer_model": "smoke-model",
+        "review_questions": [
+          {
+            "type": "choice",
+            "name": "verdict",
+            "instructions": "Review the analyst's actual action and chart answers against the frozen snapshot and backend facts. Accept only when the image supports the signal, the action follows the simple SMA strategy, and the paper account can support the full configured quantity when buying. Use the supplied risk limits.",
+            "choices": [
+              {
+                "value": "accept",
+                "description": "Proposal is supported."
+              },
+              {
+                "value": "reject_insufficient_cash",
+                "description": "Cannot afford the configured entry."
+              },
+              {
+                "value": "reject_unsupported_signal",
+                "description": "Signal or action is unsupported."
+              },
+              {
+                "value": "reject_insufficient_evidence",
+                "description": "Chart evidence is inadequate."
+              },
+              {
+                "value": "reject_other",
+                "description": "Another issue prevents acceptance."
+              }
+            ]
+          }
+        ],
+        "reviewer_answers": [
+          {
+            "type": "choice",
+            "name": "verdict",
+            "choice": "accept"
+          }
+        ],
+        "final_check": {
+          "action": "wait",
+          "reviewer_verdict": "accept",
+          "facts": {
+            "symbol": "AAPL",
+            "cutoff": "2026-11-09T14:32:00Z",
+            "price": 9,
+            "cash": 100000,
+            "shares": 0,
+            "one_share_affordable": true,
+            "quantity": 1,
+            "estimated_cost_cents": 900,
+            "buying_power_cents": 10000000,
+            "full_quantity_affordable": true,
+            "max_order_shares": 100,
+            "max_position_shares": 1000,
+            "pending_orders": [],
+            "python_crossover": {
+              "available": true,
+              "current": {
+                "fast": 9,
+                "slow": 10.5,
+                "timestamp": "2026-11-09T14:32:00Z"
+              },
+              "fast": "Fast SMA",
+              "previous": {
+                "fast": 12,
+                "slow": 11,
+                "timestamp": "2026-11-09T14:31:00Z"
+              },
+              "signal": "downward",
+              "slow": "Slow SMA"
+            }
+          },
+          "estimated_effect": {
+            "applied": false,
+            "quantity": 0,
+            "cash_before_cents": 10000000,
+            "shares_before": 0,
+            "cash_after_cents": 10000000,
+            "shares_after": 0
+          },
+          "rules_passed": true,
+          "passed": true,
+          "assessment": {
+            "assessment_passed": true,
+            "analyst_status": "completed",
+            "reviewer_status": "completed",
+            "assessment_status": "passed",
+            "explanation": {
+              "summary": "Wait supported by the completed-candle strategy and reviewer checks.",
+              "evidence": [
+                "AAPL 1m through 2026-11-09T14:32:00Z UTC.",
+                "Fast SMA 12.000000 → 9.000000; slow SMA 11.000000 → 10.500000. Crossover: downward.",
+                "Strategy account v1: $100000.00 available, 0 shares; configured entry 1 shares costs an estimated $9.00.",
+                "No entry is proposed; remain flat."
+              ],
+              "reasons": [],
+              "basis": "Application explanation from recorded facts and checks; not hidden model reasoning.",
+              "uncertainty": [
+                "A chart/strategy match does not establish future profitability.",
+                "Simulation uses stored last prices, not executable bid/ask quotes."
+              ]
+            },
+            "current_validity": {
+              "valid": true,
+              "reasons": [],
+              "checked_at": "2026-12-05T22:35:08.250416+00:00",
+              "expires_at": "2026-12-05T22:36:07.800936Z"
+            },
+            "execution": {
+              "enabled": false,
+              "status": "not_submitted",
+              "blocking_reasons": [
+                "feature_1_advisory_only",
+                "market_not_open",
+                "source_stale_or_unknown",
+                "live_receipt_unverified",
+                "constructed_feed"
+              ],
+              "source_age_seconds": 2275388.262457,
+              "account_unchanged": true
+            },
+            "audit": {
+              "schema_version": 2,
+              "strategy_version": "sma-long-only-v1",
+              "latency_ms": 232,
+              "provider_calls": 2,
+              "analyst_usage": null,
+              "reviewer_usage": null
+            }
+          }
+        },
+        "analyst_error": null,
+        "reviewer_error": null,
+        "assessment_passed": true,
+        "analyst_status": "completed",
+        "reviewer_status": "completed",
+        "assessment_status": "passed",
+        "explanation": {
+          "summary": "Wait supported by the completed-candle strategy and reviewer checks.",
+          "evidence": [
+            "AAPL 1m through 2026-11-09T14:32:00Z UTC.",
+            "Fast SMA 12.000000 → 9.000000; slow SMA 11.000000 → 10.500000. Crossover: downward.",
+            "Strategy account v1: $100000.00 available, 0 shares; configured entry 1 shares costs an estimated $9.00.",
+            "No entry is proposed; remain flat."
+          ],
+          "reasons": [],
+          "basis": "Application explanation from recorded facts and checks; not hidden model reasoning.",
+          "uncertainty": [
+            "A chart/strategy match does not establish future profitability.",
+            "Simulation uses stored last prices, not executable bid/ask quotes."
+          ]
+        },
+        "current_validity": {
+          "valid": true,
+          "reasons": [],
+          "checked_at": "2026-12-05T22:35:08.250416+00:00",
+          "expires_at": "2026-12-05T22:36:07.800936Z"
+        },
+        "execution": {
+          "enabled": false,
+          "status": "not_submitted",
+          "blocking_reasons": [
+            "feature_1_advisory_only",
+            "market_not_open",
+            "source_stale_or_unknown",
+            "live_receipt_unverified",
+            "constructed_feed"
+          ],
+          "source_age_seconds": 2275388.262457,
+          "account_unchanged": true
+        },
+        "audit": {
+          "schema_version": 2,
+          "strategy_version": "sma-long-only-v1",
+          "latency_ms": 232,
+          "provider_calls": 2,
+          "analyst_usage": null,
+          "reviewer_usage": null
+        },
+        "request_id": "snap_628f89d9c166485eb9dbe8f210b47403"
+      }
+    }
+  },
+  {
+    "question": "Run a new decision for this chart and compare it with the earlier assessment.",
+    "text": "AssistantAAPL at 2026-11-09T14:33:00Z: the chart assessment returned buy with probability 91%. Python crossover: upward; reviewer: accept. Final check: passed.  Comparison (AAPL, live): earlier chart 2026-11-09T14:32:00Z returned wait with probability 82%; new chart 2026-11-09T14:33:00Z returned buy with probability 91%. This is advisory only.Ticker AAPL · live · chart time 2026-11-09T14:33:00Z · choice buy · probability 91%Tool 1: assess_current_chartArguments{\"compare_with_previous\":true}Returned result{\n  \"status\": \"ok\",\n  \"data_mode\": \"live\",\n  \"ticker\": \"AAPL\",\n  \"interval\": \"1m\",\n  \"chart_time\": \"2026-11-09T14:33:00Z\",\n  \"snapshot_id\": \"snap_82077fa5e2db49b78ede325da79f3619\",\n  \"choice\": \"buy\",\n  \"probability\": 0.91,\n  \"python_crossover\": \"upward\",\n  \"reviewer_verdict\": \"accept\",\n  \"eligible_for_automation\": false,\n  \"assessment_passed\": true,\n  \"capture_url\": \"/api/decisions/dec_68f734318e7a4738b730a2867ca290e8/capture\",\n  \"decision\": {\n    \"decision_id\": \"dec_68f734318e7a4738b730a2867ca290e8\",\n    \"snapshot\": {\n      \"account_context\": \"Actual backend-owned Strategy paper account at assessment time; private page account excluded. Advisory only.\",\n      \"account_fingerprint\": \"2797f83a16d1773f78b8e2d86a115e51b94906656bbe3f1b519dafced64f54d4\",\n      \"candles\": [\n        {\n          \"close\": 10,\n          \"high\": 11,\n          \"low\": 9,\n          \"open\": 9,\n          \"timestamp\": \"2026-11-09T14:30:00Z\",\n          \"volume\": 100\n        },\n        {\n          \"close\": 12,\n          \"high\": 13,\n          \"low\": 10,\n          \"open\": 10,\n          \"timestamp\": \"2026-11-09T14:31:00Z\",\n          \"volume\": 100\n        },\n        {\n          \"close\": 9,\n          \"high\": 12,\n          \"low\": 8,\n          \"open\": 12,\n          \"timestamp\": \"2026-11-09T14:32:00Z\",\n          \"volume\": 100\n        },\n        {\n          \"close\": 13,\n          \"high\": 14,\n          \"low\": 8,\n          \"open\": 9,\n          \"timestamp\": \"2026-11-09T14:33:00Z\",\n          \"volume\": 100\n        }\n      ],\n      \"chart_range\": {\n        \"candles\": 4,\n        \"end\": \"2026-11-09T14:33:00Z\",\n        \"start\": \"2026-11-09T14:30:00Z\"\n      },\n      \"completion\": [\n        {\n          \"available_minutes\": 1,\n          \"coverage_complete\": true,\n          \"expected_minutes\": 1,\n          \"interval_ended\": true,\n          \"session\": \"2026-11-09\",\n          \"session_close\": \"2026-11-09T21:00:00Z\",\n          \"session_open\": \"2026-11-09T14:30:00Z\",\n          \"timestamp\": \"2026-11-09T14:30:00Z\",\n          \"volume_known\": true\n        },\n        {\n          \"available_minutes\": 1,\n          \"coverage_complete\": true,\n          \"expected_minutes\": 1,\n          \"interval_ended\": true,\n          \"session\": \"2026-11-09\",\n          \"session_close\": \"2026-11-09T21:00:00Z\",\n          \"session_open\": \"2026-11-09T14:30:00Z\",\n          \"timestamp\": \"2026-11-09T14:31:00Z\",\n          \"volume_known\": true\n        },\n        {\n          \"available_minutes\": 1,\n          \"coverage_complete\": true,\n          \"expected_minutes\": 1,\n          \"interval_ended\": true,\n          \"session\": \"2026-11-09\",\n          \"session_close\": \"2026-11-09T21:00:00Z\",\n          \"session_open\": \"2026-11-09T14:30:00Z\",\n          \"timestamp\": \"2026-11-09T14:32:00Z\",\n          \"volume_known\": true\n        },\n        {\n          \"available_minutes\": 1,\n          \"coverage_complete\": true,\n          \"expected_minutes\": 1,\n          \"interval_ended\": true,\n          \"session\": \"2026-11-09\",\n          \"session_close\": \"2026-11-09T21:00:00Z\",\n          \"session_open\": \"2026-11-09T14:30:00Z\",\n          \"timestamp\": \"2026-11-09T14:33:00Z\",\n          \"volume_known\": true\n        }\n      ],\n      \"created_at\": \"2026-12-05T22:35:10.860082Z\",\n      \"cutoff\": \"2026-11-09T14:33:00Z\",\n      \"data_mode\": \"live\",\n      \"evidence_hash\": \"827813d130800923f0440520901b8651fe283e64e4d12b230bf8a0fb159fbf9b\",\n      \"evidence_hash_version\": 2,\n      \"expires_at\": \"2026-12-05T22:36:10.860082Z\",\n      \"indicators\": [\n        {\n          \"created_at_utc\": \"2026-12-05T22:34:56.300209Z\",\n          \"indicator_id\": 1,\n          \"name\": \"Fast SMA\",\n          \"settings\": {\n            \"window\": 1\n          },\n          \"symbol\": \"AAPL\",\n          \"timeframe\": \"1m\",\n          \"type\": \"sma\",\n          \"units\": \"price\",\n          \"values\": [\n            {\n              \"timestamp\": \"2026-11-09T14:30:00Z\",\n              \"value\": 10\n            },\n            {\n              \"timestamp\": \"2026-11-09T14:31:00Z\",\n              \"value\": 12\n            },\n            {\n              \"timestamp\": \"2026-11-09T14:32:00Z\",\n              \"value\": 9\n            },\n            {\n              \"timestamp\": \"2026-11-09T14:33:00Z\",\n              \"value\": 13\n            }\n          ]\n        },\n        {\n          \"created_at_utc\": \"2026-12-05T22:34:58.180088Z\",\n          \"indicator_id\": 2,\n          \"name\": \"Slow SMA\",\n          \"settings\": {\n            \"window\": 2\n          },\n          \"symbol\": \"AAPL\",\n          \"timeframe\": \"1m\",\n          \"type\": \"sma\",\n          \"units\": \"price\",\n          \"values\": [\n            {\n              \"timestamp\": \"2026-11-09T14:30:00Z\",\n              \"value\": null\n            },\n            {\n              \"timestamp\": \"2026-11-09T14:31:00Z\",\n              \"value\": 11\n            },\n            {\n              \"timestamp\": \"2026-11-09T14:32:00Z\",\n              \"value\": 10.5\n            },\n            {\n              \"timestamp\": \"2026-11-09T14:33:00Z\",\n              \"value\": 11\n            }\n          ]\n        }\n      ],\n      \"interval\": \"1m\",\n      \"market_context\": {\n        \"daily_watermark\": null,\n        \"data_kind\": \"test\",\n        \"feed_status\": \"unknown\",\n        \"interval_watermark\": null,\n        \"latest_receipt_time\": null,\n        \"latest_source_time\": \"2026-11-09T14:33:00Z\",\n        \"market\": {\n          \"label\": \"Market closed\",\n          \"next_open\": \"2026-12-07T14:30:00Z\",\n          \"session_close\": \"2026-12-04T21:00:00Z\",\n          \"session_open\": \"2026-12-04T14:30:00Z\",\n          \"status\": \"closed\",\n          \"timezone\": \"America/New_York\"\n        },\n        \"source\": \"TEST DATA CSV development fixture\",\n        \"watermark\": null\n      },\n      \"paper_position\": {\n        \"account_id\": \"strategy_ff6cbb10ec274509a68ffc51772e422e\",\n        \"average_cost\": null,\n        \"cash\": 100000,\n        \"order_count\": 0,\n        \"shares\": 0\n      },\n      \"purpose\": \"chat_context\",\n      \"python_crossover\": {\n        \"available\": true,\n        \"current\": {\n          \"fast\": 13,\n          \"slow\": 11,\n          \"timestamp\": \"2026-11-09T14:33:00Z\"\n        },\n        \"fast\": \"Fast SMA\",\n        \"previous\": {\n          \"fast\": 9,\n          \"slow\": 10.5,\n          \"timestamp\": \"2026-11-09T14:32:00Z\"\n        },\n        \"signal\": \"upward\",\n        \"slow\": \"Slow SMA\"\n      },\n      \"quantity\": 1,\n      \"readiness\": {\n        \"code\": \"ready\",\n        \"message\": \"SMA evidence is ready for assessment.\",\n        \"ready\": true\n      },\n      \"schema_version\": 2,\n      \"sma_pair\": {\n        \"fast_id\": 1,\n        \"slow_id\": 2\n      },\n      \"snapshot_id\": \"snap_82077fa5e2db49b78ede325da79f3619\",\n      \"strategy_account\": {\n        \"account_id\": \"strategy_ff6cbb10ec274509a68ffc51772e422e\",\n        \"average_cost\": null,\n        \"buying_power_cents\": 10000000,\n        \"cash\": 100000,\n        \"cash_cents\": 10000000,\n        \"cost_basis_cents\": 0,\n        \"execution_enabled\": false,\n        \"max_order_shares\": 100,\n        \"max_position_shares\": 1000,\n        \"name\": \"Strategy paper account\",\n        \"observed_at\": \"2026-12-05T22:35:10.859625Z\",\n        \"order_count\": 0,\n        \"pending_orders\": [],\n        \"realized_pnl_cents\": 0,\n        \"reserved_cash_cents\": 0,\n        \"shares\": 0,\n        \"state_updated_at\": \"2026-12-05T22:35:04.786901Z\",\n        \"symbol\": \"AAPL\",\n        \"version\": 1\n      },\n      \"strategy_version\": \"sma-long-only-v1\",\n      \"symbol\": \"AAPL\"\n    },\n    \"questions\": [\n      {\n        \"type\": \"choice\",\n        \"name\": \"action\",\n        \"instructions\": \"Which action fits this paper position and the strategy rules? Buy adds shares, sell reduces the position, hold keeps an open position, wait stays flat, and close exits the entire position.\",\n        \"choices\": [\n          {\n            \"value\": \"buy\",\n            \"description\": \"Add whole shares.\"\n          },\n          {\n            \"value\": \"sell\",\n            \"description\": \"Reduce an open long position.\"\n          },\n          {\n            \"value\": \"hold\",\n            \"description\": \"Keep an open position unchanged.\"\n          },\n          {\n            \"value\": \"wait\",\n            \"description\": \"Stay flat with no position.\"\n          },\n          {\n            \"value\": \"close\",\n            \"description\": \"Exit the entire open position.\"\n          }\n        ]\n      },\n      {\n        \"type\": \"choice\",\n        \"name\": \"crossover\",\n        \"instructions\": \"At the selected candle, is an upward crossover, a downward crossover, or no crossover visible? Choose unreadable if the image cannot be assessed.\",\n        \"choices\": [\n          {\n            \"value\": \"upward\",\n            \"description\": \"Fast SMA crossed above slow SMA.\"\n          },\n          {\n            \"value\": \"downward\",\n            \"description\": \"Fast SMA crossed below slow SMA.\"\n          },\n          {\n            \"value\": \"none\",\n            \"description\": \"No crossover is visible at the cutoff.\"\n          },\n          {\n            \"value\": \"unreadable\",\n            \"description\": \"The chart cannot be read reliably.\"\n          }\n        ]\n      },\n      {\n        \"type\": \"choice\",\n        \"name\": \"evidence\",\n        \"instructions\": \"Is the visible chart sufficient to assess the signal at the cutoff?\",\n        \"choices\": [\n          {\n            \"value\": \"sufficient\",\n            \"description\": \"The visible chart is sufficient.\"\n          },\n          {\n            \"value\": \"insufficient\",\n            \"description\": \"More visible history or detail is needed.\"\n          },\n          {\n            \"value\": \"unreadable\",\n            \"description\": \"The image cannot be read.\"\n          }\n        ]\n      }\n    ],\n    \"answers\": [\n      {\n        \"name\": \"action\",\n        \"choice\": \"buy\",\n        \"type\": \"choice\",\n        \"probability\": 0.91\n      },\n      {\n        \"name\": \"crossover\",\n        \"choice\": \"upward\",\n        \"type\": \"choice\"\n      },\n      {\n        \"name\": \"evidence\",\n        \"choice\": \"sufficient\",\n        \"type\": \"choice\"\n      }\n    ],\n    \"provider\": \"test\",\n    \"model\": \"smoke-model\",\n    \"image\": {\n      \"mime_type\": \"image/png\",\n      \"width\": 872,\n      \"height\": 576,\n      \"sha256\": \"d339d5e78cb70f6a3402384f5cb999af27bbb43c194efb8e1b1d9772ccfcd93f\"\n    },\n    \"capture_url\": \"/api/decisions/dec_68f734318e7a4738b730a2867ca290e8/capture\",\n    \"eligible_for_automation\": false,\n    \"eligibility_reasons\": [],\n    \"paper_orders_unchanged\": true,\n    \"reviewer_model\": \"smoke-model\",\n    \"review_questions\": [\n      {\n        \"type\": \"choice\",\n        \"name\": \"verdict\",\n        \"instructions\": \"Review the analyst's actual action and chart answers against the frozen snapshot and backend facts. Accept only when the image supports the signal, the action follows the simple SMA strategy, and the paper account can support the full configured quantity when buying. Use the supplied risk limits.\",\n        \"choices\": [\n          {\n            \"value\": \"accept\",\n            \"description\": \"Proposal is supported.\"\n          },\n          {\n            \"value\": \"reject_insufficient_cash\",\n            \"description\": \"Cannot afford the configured entry.\"\n          },\n          {\n            \"value\": \"reject_unsupported_signal\",\n            \"description\": \"Signal or action is unsupported.\"\n          },\n          {\n            \"value\": \"reject_insufficient_evidence\",\n            \"description\": \"Chart evidence is inadequate.\"\n          },\n          {\n            \"value\": \"reject_other\",\n            \"description\": \"Another issue prevents acceptance.\"\n          }\n        ]\n      }\n    ],\n    \"reviewer_answers\": [\n      {\n        \"type\": \"choice\",\n        \"name\": \"verdict\",\n        \"choice\": \"accept\"\n      }\n    ],\n    \"final_check\": {\n      \"action\": \"buy\",\n      \"reviewer_verdict\": \"accept\",\n      \"facts\": {\n        \"symbol\": \"AAPL\",\n        \"cutoff\": \"2026-11-09T14:33:00Z\",\n        \"price\": 13,\n        \"cash\": 100000,\n        \"shares\": 0,\n        \"one_share_affordable\": true,\n        \"quantity\": 1,\n        \"estimated_cost_cents\": 1300,\n        \"buying_power_cents\": 10000000,\n        \"full_quantity_affordable\": true,\n        \"max_order_shares\": 100,\n        \"max_position_shares\": 1000,\n        \"pending_orders\": [],\n        \"python_crossover\": {\n          \"available\": true,\n          \"current\": {\n            \"fast\": 13,\n            \"slow\": 11,\n            \"timestamp\": \"2026-11-09T14:33:00Z\"\n          },\n          \"fast\": \"Fast SMA\",\n          \"previous\": {\n            \"fast\": 9,\n            \"slow\": 10.5,\n            \"timestamp\": \"2026-11-09T14:32:00Z\"\n          },\n          \"signal\": \"upward\",\n          \"slow\": \"Slow SMA\"\n        }\n      },\n      \"estimated_effect\": {\n        \"applied\": false,\n        \"quantity\": 1,\n        \"cash_before_cents\": 10000000,\n        \"shares_before\": 0,\n        \"cash_after_cents\": 9998700,\n        \"shares_after\": 1\n      },\n      \"rules_passed\": true,\n      \"passed\": true,\n      \"assessment\": {\n        \"assessment_passed\": true,\n        \"analyst_status\": \"completed\",\n        \"reviewer_status\": \"completed\",\n        \"assessment_status\": \"passed\",\n        \"explanation\": {\n          \"summary\": \"Buy supported by the completed-candle strategy and reviewer checks.\",\n          \"evidence\": [\n            \"AAPL 1m through 2026-11-09T14:33:00Z UTC.\",\n            \"Fast SMA 9.000000 → 13.000000; slow SMA 10.500000 → 11.000000. Crossover: upward.\",\n            \"Strategy account v1: $100000.00 available, 0 shares; configured entry 1 shares costs an estimated $13.00.\"\n          ],\n          \"reasons\": [],\n          \"basis\": \"Application explanation from recorded facts and checks; not hidden model reasoning.\",\n          \"uncertainty\": [\n            \"A chart/strategy match does not establish future profitability.\",\n            \"Simulation uses stored last prices, not executable bid/ask quotes.\"\n          ]\n        },\n        \"current_validity\": {\n          \"valid\": true,\n          \"reasons\": [],\n          \"checked_at\": \"2026-12-05T22:35:11.175572+00:00\",\n          \"expires_at\": \"2026-12-05T22:36:10.860082Z\"\n        },\n        \"execution\": {\n          \"enabled\": false,\n          \"status\": \"not_submitted\",\n          \"blocking_reasons\": [\n            \"feature_1_advisory_only\",\n            \"market_not_open\",\n            \"source_stale_or_unknown\",\n            \"live_receipt_unverified\",\n            \"constructed_feed\"\n          ],\n          \"source_age_seconds\": 2275331.190389,\n          \"account_unchanged\": true\n        },\n        \"audit\": {\n          \"schema_version\": 2,\n          \"strategy_version\": \"sma-long-only-v1\",\n          \"latency_ms\": 104,\n          \"provider_calls\": 2,\n          \"analyst_usage\": null,\n          \"reviewer_usage\": null\n        }\n      }\n    },\n    \"analyst_error\": null,\n    \"reviewer_error\": null,\n    \"assessment_passed\": true,\n    \"analyst_status\": \"completed\",\n    \"reviewer_status\": \"completed\",\n    \"assessment_status\": \"passed\",\n    \"explanation\": {\n      \"summary\": \"Buy supported by the completed-candle strategy and reviewer checks.\",\n      \"evidence\": [\n        \"AAPL 1m through 2026-11-09T14:33:00Z UTC.\",\n        \"Fast SMA 9.000000 → 13.000000; slow SMA 10.500000 → 11.000000. Crossover: upward.\",\n        \"Strategy account v1: $100000.00 available, 0 shares; configured entry 1 shares costs an estimated $13.00.\"\n      ],\n      \"reasons\": [],\n      \"basis\": \"Application explanation from recorded facts and checks; not hidden model reasoning.\",\n      \"uncertainty\": [\n        \"A chart/strategy match does not establish future profitability.\",\n        \"Simulation uses stored last prices, not executable bid/ask quotes.\"\n      ]\n    },\n    \"current_validity\": {\n      \"valid\": true,\n      \"reasons\": [],\n      \"checked_at\": \"2026-12-05T22:35:11.175572+00:00\",\n      \"expires_at\": \"2026-12-05T22:36:10.860082Z\"\n    },\n    \"execution\": {\n      \"enabled\": false,\n      \"status\": \"not_submitted\",\n      \"blocking_reasons\": [\n        \"feature_1_advisory_only\",\n        \"market_not_open\",\n        \"source_stale_or_unknown\",\n        \"live_receipt_unverified\",\n        \"constructed_feed\"\n      ],\n      \"source_age_seconds\": 2275331.190389,\n      \"account_unchanged\": true\n    },\n    \"audit\": {\n      \"schema_version\": 2,\n      \"strategy_version\": \"sma-long-only-v1\",\n      \"latency_ms\": 104,\n      \"provider_calls\": 2,\n      \"analyst_usage\": null,\n      \"reviewer_usage\": null\n    },\n    \"request_id\": \"snap_82077fa5e2db49b78ede325da79f3619\"\n  },\n  \"previous_assessment\": {\n    \"status\": \"ok\",\n    \"data_mode\": \"live\",\n    \"ticker\": \"AAPL\",\n    \"interval\": \"1m\",\n    \"chart_time\": \"2026-11-09T14:32:00Z\",\n    \"snapshot_id\": \"snap_628f89d9c166485eb9dbe8f210b47403\",\n    \"choice\": \"wait\",\n    \"probability\": 0.82,\n    \"python_crossover\": \"downward\",\n    \"reviewer_verdict\": \"accept\",\n    \"eligible_for_automation\": false,\n    \"assessment_passed\": true,\n    \"capture_url\": \"/api/decisions/dec_0d6585d7ce9a49dabd065133180d0aab/capture\",\n    \"decision\": {\n      \"decision_id\": \"dec_0d6585d7ce9a49dabd065133180d0aab\",\n      \"snapshot\": {\n        \"account_context\": \"Actual backend-owned Strategy paper account at assessment time; private page account excluded. Advisory only.\",\n        \"account_fingerprint\": \"2797f83a16d1773f78b8e2d86a115e51b94906656bbe3f1b519dafced64f54d4\",\n        \"candles\": [\n          {\n            \"close\": 10,\n            \"high\": 11,\n            \"low\": 9,\n            \"open\": 9,\n            \"timestamp\": \"2026-11-09T14:30:00Z\",\n            \"volume\": 100\n          },\n          {\n            \"close\": 12,\n            \"high\": 13,\n            \"low\": 10,\n            \"open\": 10,\n            \"timestamp\": \"2026-11-09T14:31:00Z\",\n            \"volume\": 100\n          },\n          {\n            \"close\": 9,\n            \"high\": 12,\n            \"low\": 8,\n            \"open\": 12,\n            \"timestamp\": \"2026-11-09T14:32:00Z\",\n            \"volume\": 100\n          }\n        ],\n        \"chart_range\": {\n          \"candles\": 3,\n          \"end\": \"2026-11-09T14:32:00Z\",\n          \"start\": \"2026-11-09T14:30:00Z\"\n        },\n        \"completion\": [\n          {\n            \"available_minutes\": 1,\n            \"coverage_complete\": true,\n            \"expected_minutes\": 1,\n            \"interval_ended\": true,\n            \"session\": \"2026-11-09\",\n            \"session_close\": \"2026-11-09T21:00:00Z\",\n            \"session_open\": \"2026-11-09T14:30:00Z\",\n            \"timestamp\": \"2026-11-09T14:30:00Z\",\n            \"volume_known\": true\n          },\n          {\n            \"available_minutes\": 1,\n            \"coverage_complete\": true,\n            \"expected_minutes\": 1,\n            \"interval_ended\": true,\n            \"session\": \"2026-11-09\",\n            \"session_close\": \"2026-11-09T21:00:00Z\",\n            \"session_open\": \"2026-11-09T14:30:00Z\",\n            \"timestamp\": \"2026-11-09T14:31:00Z\",\n            \"volume_known\": true\n          },\n          {\n            \"available_minutes\": 1,\n            \"coverage_complete\": true,\n            \"expected_minutes\": 1,\n            \"interval_ended\": true,\n            \"session\": \"2026-11-09\",\n            \"session_close\": \"2026-11-09T21:00:00Z\",\n            \"session_open\": \"2026-11-09T14:30:00Z\",\n            \"timestamp\": \"2026-11-09T14:32:00Z\",\n            \"volume_known\": true\n          }\n        ],\n        \"created_at\": \"2026-12-05T22:35:07.800936Z\",\n        \"cutoff\": \"2026-11-09T14:32:00Z\",\n        \"data_mode\": \"live\",\n        \"evidence_hash\": \"f78c7de6b9fe43157354978413ba53d4f7696426db7a978b3999b299a3c03ec1\",\n        \"evidence_hash_version\": 2,\n        \"expires_at\": \"2026-12-05T22:36:07.800936Z\",\n        \"indicators\": [\n          {\n            \"created_at_utc\": \"2026-12-05T22:34:56.300209Z\",\n            \"indicator_id\": 1,\n            \"name\": \"Fast SMA\",\n            \"settings\": {\n              \"window\": 1\n            },\n            \"symbol\": \"AAPL\",\n            \"timeframe\": \"1m\",\n            \"type\": \"sma\",\n            \"units\": \"price\",\n            \"values\": [\n              {\n                \"timestamp\": \"2026-11-09T14:30:00Z\",\n                \"value\": 10\n              },\n              {\n                \"timestamp\": \"2026-11-09T14:31:00Z\",\n                \"value\": 12\n              },\n              {\n                \"timestamp\": \"2026-11-09T14:32:00Z\",\n                \"value\": 9\n              }\n            ]\n          },\n          {\n            \"created_at_utc\": \"2026-12-05T22:34:58.180088Z\",\n            \"indicator_id\": 2,\n            \"name\": \"Slow SMA\",\n            \"settings\": {\n              \"window\": 2\n            },\n            \"symbol\": \"AAPL\",\n            \"timeframe\": \"1m\",\n            \"type\": \"sma\",\n            \"units\": \"price\",\n            \"values\": [\n              {\n                \"timestamp\": \"2026-11-09T14:30:00Z\",\n                \"value\": null\n              },\n              {\n                \"timestamp\": \"2026-11-09T14:31:00Z\",\n                \"value\": 11\n              },\n              {\n                \"timestamp\": \"2026-11-09T14:32:00Z\",\n                \"value\": 10.5\n              }\n            ]\n          }\n        ],\n        \"interval\": \"1m\",\n        \"market_context\": {\n          \"daily_watermark\": null,\n          \"data_kind\": \"test\",\n          \"feed_status\": \"unknown\",\n          \"interval_watermark\": null,\n          \"latest_receipt_time\": null,\n          \"latest_source_time\": \"2026-11-09T14:32:00Z\",\n          \"market\": {\n            \"label\": \"Market closed\",\n            \"next_open\": \"2026-12-07T14:30:00Z\",\n            \"session_close\": \"2026-12-04T21:00:00Z\",\n            \"session_open\": \"2026-12-04T14:30:00Z\",\n            \"status\": \"closed\",\n            \"timezone\": \"America/New_York\"\n          },\n          \"source\": \"TEST DATA CSV development fixture\",\n          \"watermark\": null\n        },\n        \"paper_position\": {\n          \"account_id\": \"strategy_ff6cbb10ec274509a68ffc51772e422e\",\n          \"average_cost\": null,\n          \"cash\": 100000,\n          \"order_count\": 0,\n          \"shares\": 0\n        },\n        \"purpose\": \"chat_context\",\n        \"python_crossover\": {\n          \"available\": true,\n          \"current\": {\n            \"fast\": 9,\n            \"slow\": 10.5,\n            \"timestamp\": \"2026-11-09T14:32:00Z\"\n          },\n          \"fast\": \"Fast SMA\",\n          \"previous\": {\n            \"fast\": 12,\n            \"slow\": 11,\n            \"timestamp\": \"2026-11-09T14:31:00Z\"\n          },\n          \"signal\": \"downward\",\n          \"slow\": \"Slow SMA\"\n        },\n        \"quantity\": 1,\n        \"readiness\": {\n          \"code\": \"ready\",\n          \"message\": \"SMA evidence is ready for assessment.\",\n          \"ready\": true\n        },\n        \"schema_version\": 2,\n        \"sma_pair\": {\n          \"fast_id\": 1,\n          \"slow_id\": 2\n        },\n        \"snapshot_id\": \"snap_628f89d9c166485eb9dbe8f210b47403\",\n        \"strategy_account\": {\n          \"account_id\": \"strategy_ff6cbb10ec274509a68ffc51772e422e\",\n          \"average_cost\": null,\n          \"buying_power_cents\": 10000000,\n          \"cash\": 100000,\n          \"cash_cents\": 10000000,\n          \"cost_basis_cents\": 0,\n          \"execution_enabled\": false,\n          \"max_order_shares\": 100,\n          \"max_position_shares\": 1000,\n          \"name\": \"Strategy paper account\",\n          \"observed_at\": \"2026-12-05T22:35:07.800406Z\",\n          \"order_count\": 0,\n          \"pending_orders\": [],\n          \"realized_pnl_cents\": 0,\n          \"reserved_cash_cents\": 0,\n          \"shares\": 0,\n          \"state_updated_at\": \"2026-12-05T22:35:04.786901Z\",\n          \"symbol\": \"AAPL\",\n          \"version\": 1\n        },\n        \"strategy_version\": \"sma-long-only-v1\",\n        \"symbol\": \"AAPL\"\n      },\n      \"questions\": [\n        {\n          \"type\": \"choice\",\n          \"name\": \"action\",\n          \"instructions\": \"Which action fits this paper position and the strategy rules? Buy adds shares, sell reduces the position, hold keeps an open position, wait stays flat, and close exits the entire position.\",\n          \"choices\": [\n            {\n              \"value\": \"buy\",\n              \"description\": \"Add whole shares.\"\n            },\n            {\n              \"value\": \"sell\",\n              \"description\": \"Reduce an open long position.\"\n            },\n            {\n              \"value\": \"hold\",\n              \"description\": \"Keep an open position unchanged.\"\n            },\n            {\n              \"value\": \"wait\",\n              \"description\": \"Stay flat with no position.\"\n            },\n            {\n              \"value\": \"close\",\n              \"description\": \"Exit the entire open position.\"\n            }\n          ]\n        },\n        {\n          \"type\": \"choice\",\n          \"name\": \"crossover\",\n          \"instructions\": \"At the selected candle, is an upward crossover, a downward crossover, or no crossover visible? Choose unreadable if the image cannot be assessed.\",\n          \"choices\": [\n            {\n              \"value\": \"upward\",\n              \"description\": \"Fast SMA crossed above slow SMA.\"\n            },\n            {\n              \"value\": \"downward\",\n              \"description\": \"Fast SMA crossed below slow SMA.\"\n            },\n            {\n              \"value\": \"none\",\n              \"description\": \"No crossover is visible at the cutoff.\"\n            },\n            {\n              \"value\": \"unreadable\",\n              \"description\": \"The chart cannot be read reliably.\"\n            }\n          ]\n        },\n        {\n          \"type\": \"choice\",\n          \"name\": \"evidence\",\n          \"instructions\": \"Is the visible chart sufficient to assess the signal at the cutoff?\",\n          \"choices\": [\n            {\n              \"value\": \"sufficient\",\n              \"description\": \"The visible chart is sufficient.\"\n            },\n            {\n              \"value\": \"insufficient\",\n              \"description\": \"More visible history or detail is needed.\"\n            },\n            {\n              \"value\": \"unreadable\",\n              \"description\": \"The image cannot be read.\"\n            }\n          ]\n        }\n      ],\n      \"answers\": [\n        {\n          \"name\": \"action\",\n          \"choice\": \"wait\",\n          \"type\": \"choice\",\n          \"probability\": 0.82\n        },\n        {\n          \"name\": \"crossover\",\n          \"choice\": \"downward\",\n          \"type\": \"choice\"\n        },\n        {\n          \"name\": \"evidence\",\n          \"choice\": \"sufficient\",\n          \"type\": \"choice\"\n        }\n      ],\n      \"provider\": \"test\",\n      \"model\": \"smoke-model\",\n      \"image\": {\n        \"mime_type\": \"image/png\",\n        \"width\": 872,\n        \"height\": 576,\n        \"sha256\": \"8234488f14156cce09c32b3dc9ecb526247274390f71e50a0d6c335381abd73e\"\n      },\n      \"capture_url\": \"/api/decisions/dec_0d6585d7ce9a49dabd065133180d0aab/capture\",\n      \"eligible_for_automation\": false,\n      \"eligibility_reasons\": [],\n      \"paper_orders_unchanged\": true,\n      \"reviewer_model\": \"smoke-model\",\n      \"review_questions\": [\n        {\n          \"type\": \"choice\",\n          \"name\": \"verdict\",\n          \"instructions\": \"Review the analyst's actual action and chart answers against the frozen snapshot and backend facts. Accept only when the image supports the signal, the action follows the simple SMA strategy, and the paper account can support the full configured quantity when buying. Use the supplied risk limits.\",\n          \"choices\": [\n            {\n              \"value\": \"accept\",\n              \"description\": \"Proposal is supported.\"\n            },\n            {\n              \"value\": \"reject_insufficient_cash\",\n              \"description\": \"Cannot afford the configured entry.\"\n            },\n            {\n              \"value\": \"reject_unsupported_signal\",\n              \"description\": \"Signal or action is unsupported.\"\n            },\n            {\n              \"value\": \"reject_insufficient_evidence\",\n              \"description\": \"Chart evidence is inadequate.\"\n            },\n            {\n              \"value\": \"reject_other\",\n              \"description\": \"Another issue prevents acceptance.\"\n            }\n          ]\n        }\n      ],\n      \"reviewer_answers\": [\n        {\n          \"type\": \"choice\",\n          \"name\": \"verdict\",\n          \"choice\": \"accept\"\n        }\n      ],\n      \"final_check\": {\n        \"action\": \"wait\",\n        \"reviewer_verdict\": \"accept\",\n        \"facts\": {\n          \"symbol\": \"AAPL\",\n          \"cutoff\": \"2026-11-09T14:32:00Z\",\n          \"price\": 9,\n          \"cash\": 100000,\n          \"shares\": 0,\n          \"one_share_affordable\": true,\n          \"quantity\": 1,\n          \"estimated_cost_cents\": 900,\n          \"buying_power_cents\": 10000000,\n          \"full_quantity_affordable\": true,\n          \"max_order_shares\": 100,\n          \"max_position_shares\": 1000,\n          \"pending_orders\": [],\n          \"python_crossover\": {\n            \"available\": true,\n            \"current\": {\n              \"fast\": 9,\n              \"slow\": 10.5,\n              \"timestamp\": \"2026-11-09T14:32:00Z\"\n            },\n            \"fast\": \"Fast SMA\",\n            \"previous\": {\n              \"fast\": 12,\n              \"slow\": 11,\n              \"timestamp\": \"2026-11-09T14:31:00Z\"\n            },\n            \"signal\": \"downward\",\n            \"slow\": \"Slow SMA\"\n          }\n        },\n        \"estimated_effect\": {\n          \"applied\": false,\n          \"quantity\": 0,\n          \"cash_before_cents\": 10000000,\n          \"shares_before\": 0,\n          \"cash_after_cents\": 10000000,\n          \"shares_after\": 0\n        },\n        \"rules_passed\": true,\n        \"passed\": true,\n        \"assessment\": {\n          \"assessment_passed\": true,\n          \"analyst_status\": \"completed\",\n          \"reviewer_status\": \"completed\",\n          \"assessment_status\": \"passed\",\n          \"explanation\": {\n            \"summary\": \"Wait supported by the completed-candle strategy and reviewer checks.\",\n            \"evidence\": [\n              \"AAPL 1m through 2026-11-09T14:32:00Z UTC.\",\n              \"Fast SMA 12.000000 → 9.000000; slow SMA 11.000000 → 10.500000. Crossover: downward.\",\n              \"Strategy account v1: $100000.00 available, 0 shares; configured entry 1 shares costs an estimated $9.00.\",\n              \"No entry is proposed; remain flat.\"\n            ],\n            \"reasons\": [],\n            \"basis\": \"Application explanation from recorded facts and checks; not hidden model reasoning.\",\n            \"uncertainty\": [\n              \"A chart/strategy match does not establish future profitability.\",\n              \"Simulation uses stored last prices, not executable bid/ask quotes.\"\n            ]\n          },\n          \"current_validity\": {\n            \"valid\": true,\n            \"reasons\": [],\n            \"checked_at\": \"2026-12-05T22:35:08.250416+00:00\",\n            \"expires_at\": \"2026-12-05T22:36:07.800936Z\"\n          },\n          \"execution\": {\n            \"enabled\": false,\n            \"status\": \"not_submitted\",\n            \"blocking_reasons\": [\n              \"feature_1_advisory_only\",\n              \"market_not_open\",\n              \"source_stale_or_unknown\",\n              \"live_receipt_unverified\",\n              \"constructed_feed\"\n            ],\n            \"source_age_seconds\": 2275388.262457,\n            \"account_unchanged\": true\n          },\n          \"audit\": {\n            \"schema_version\": 2,\n            \"strategy_version\": \"sma-long-only-v1\",\n            \"latency_ms\": 232,\n            \"provider_calls\": 2,\n            \"analyst_usage\": null,\n            \"reviewer_usage\": null\n          }\n        }\n      },\n      \"analyst_error\": null,\n      \"reviewer_error\": null,\n      \"assessment_passed\": true,\n      \"analyst_status\": \"completed\",\n      \"reviewer_status\": \"completed\",\n      \"assessment_status\": \"passed\",\n      \"explanation\": {\n        \"summary\": \"Wait supported by the completed-candle strategy and reviewer checks.\",\n        \"evidence\": [\n          \"AAPL 1m through 2026-11-09T14:32:00Z UTC.\",\n          \"Fast SMA 12.000000 → 9.000000; slow SMA 11.000000 → 10.500000. Crossover: downward.\",\n          \"Strategy account v1: $100000.00 available, 0 shares; configured entry 1 shares costs an estimated $9.00.\",\n          \"No entry is proposed; remain flat.\"\n        ],\n        \"reasons\": [],\n        \"basis\": \"Application explanation from recorded facts and checks; not hidden model reasoning.\",\n        \"uncertainty\": [\n          \"A chart/strategy match does not establish future profitability.\",\n          \"Simulation uses stored last prices, not executable bid/ask quotes.\"\n        ]\n      },\n      \"current_validity\": {\n        \"valid\": true,\n        \"reasons\": [],\n        \"checked_at\": \"2026-12-05T22:35:08.250416+00:00\",\n        \"expires_at\": \"2026-12-05T22:36:07.800936Z\"\n      },\n      \"execution\": {\n        \"enabled\": false,\n        \"status\": \"not_submitted\",\n        \"blocking_reasons\": [\n          \"feature_1_advisory_only\",\n          \"market_not_open\",\n          \"source_stale_or_unknown\",\n          \"live_receipt_unverified\",\n          \"constructed_feed\"\n        ],\n        \"source_age_seconds\": 2275388.262457,\n        \"account_unchanged\": true\n      },\n      \"audit\": {\n        \"schema_version\": 2,\n        \"strategy_version\": \"sma-long-only-v1\",\n        \"latency_ms\": 232,\n        \"provider_calls\": 2,\n        \"analyst_usage\": null,\n        \"reviewer_usage\": null\n      },\n      \"request_id\": \"snap_628f89d9c166485eb9dbe8f210b47403\"\n    }\n  }\n}",
+    "result": {
+      "status": "ok",
+      "data_mode": "live",
+      "ticker": "AAPL",
+      "interval": "1m",
+      "chart_time": "2026-11-09T14:33:00Z",
+      "snapshot_id": "snap_82077fa5e2db49b78ede325da79f3619",
+      "choice": "buy",
+      "probability": 0.91,
+      "python_crossover": "upward",
+      "reviewer_verdict": "accept",
+      "eligible_for_automation": false,
+      "assessment_passed": true,
+      "capture_url": "/api/decisions/dec_68f734318e7a4738b730a2867ca290e8/capture",
+      "decision": {
+        "decision_id": "dec_68f734318e7a4738b730a2867ca290e8",
+        "snapshot": {
+          "account_context": "Actual backend-owned Strategy paper account at assessment time; private page account excluded. Advisory only.",
+          "account_fingerprint": "2797f83a16d1773f78b8e2d86a115e51b94906656bbe3f1b519dafced64f54d4",
+          "candles": [
+            {
+              "close": 10,
+              "high": 11,
+              "low": 9,
+              "open": 9,
+              "timestamp": "2026-11-09T14:30:00Z",
+              "volume": 100
+            },
+            {
+              "close": 12,
+              "high": 13,
+              "low": 10,
+              "open": 10,
+              "timestamp": "2026-11-09T14:31:00Z",
+              "volume": 100
+            },
+            {
+              "close": 9,
+              "high": 12,
+              "low": 8,
+              "open": 12,
+              "timestamp": "2026-11-09T14:32:00Z",
+              "volume": 100
+            },
+            {
+              "close": 13,
+              "high": 14,
+              "low": 8,
+              "open": 9,
+              "timestamp": "2026-11-09T14:33:00Z",
+              "volume": 100
+            }
+          ],
+          "chart_range": {
+            "candles": 4,
+            "end": "2026-11-09T14:33:00Z",
+            "start": "2026-11-09T14:30:00Z"
+          },
+          "completion": [
+            {
+              "available_minutes": 1,
+              "coverage_complete": true,
+              "expected_minutes": 1,
+              "interval_ended": true,
+              "session": "2026-11-09",
+              "session_close": "2026-11-09T21:00:00Z",
+              "session_open": "2026-11-09T14:30:00Z",
+              "timestamp": "2026-11-09T14:30:00Z",
+              "volume_known": true
+            },
+            {
+              "available_minutes": 1,
+              "coverage_complete": true,
+              "expected_minutes": 1,
+              "interval_ended": true,
+              "session": "2026-11-09",
+              "session_close": "2026-11-09T21:00:00Z",
+              "session_open": "2026-11-09T14:30:00Z",
+              "timestamp": "2026-11-09T14:31:00Z",
+              "volume_known": true
+            },
+            {
+              "available_minutes": 1,
+              "coverage_complete": true,
+              "expected_minutes": 1,
+              "interval_ended": true,
+              "session": "2026-11-09",
+              "session_close": "2026-11-09T21:00:00Z",
+              "session_open": "2026-11-09T14:30:00Z",
+              "timestamp": "2026-11-09T14:32:00Z",
+              "volume_known": true
+            },
+            {
+              "available_minutes": 1,
+              "coverage_complete": true,
+              "expected_minutes": 1,
+              "interval_ended": true,
+              "session": "2026-11-09",
+              "session_close": "2026-11-09T21:00:00Z",
+              "session_open": "2026-11-09T14:30:00Z",
+              "timestamp": "2026-11-09T14:33:00Z",
+              "volume_known": true
+            }
+          ],
+          "created_at": "2026-12-05T22:35:10.860082Z",
+          "cutoff": "2026-11-09T14:33:00Z",
+          "data_mode": "live",
+          "evidence_hash": "827813d130800923f0440520901b8651fe283e64e4d12b230bf8a0fb159fbf9b",
+          "evidence_hash_version": 2,
+          "expires_at": "2026-12-05T22:36:10.860082Z",
+          "indicators": [
+            {
+              "created_at_utc": "2026-12-05T22:34:56.300209Z",
+              "indicator_id": 1,
+              "name": "Fast SMA",
+              "settings": {
+                "window": 1
+              },
+              "symbol": "AAPL",
+              "timeframe": "1m",
+              "type": "sma",
+              "units": "price",
+              "values": [
+                {
+                  "timestamp": "2026-11-09T14:30:00Z",
+                  "value": 10
+                },
+                {
+                  "timestamp": "2026-11-09T14:31:00Z",
+                  "value": 12
+                },
+                {
+                  "timestamp": "2026-11-09T14:32:00Z",
+                  "value": 9
+                },
+                {
+                  "timestamp": "2026-11-09T14:33:00Z",
+                  "value": 13
+                }
+              ]
+            },
+            {
+              "created_at_utc": "2026-12-05T22:34:58.180088Z",
+              "indicator_id": 2,
+              "name": "Slow SMA",
+              "settings": {
+                "window": 2
+              },
+              "symbol": "AAPL",
+              "timeframe": "1m",
+              "type": "sma",
+              "units": "price",
+              "values": [
+                {
+                  "timestamp": "2026-11-09T14:30:00Z",
+                  "value": null
+                },
+                {
+                  "timestamp": "2026-11-09T14:31:00Z",
+                  "value": 11
+                },
+                {
+                  "timestamp": "2026-11-09T14:32:00Z",
+                  "value": 10.5
+                },
+                {
+                  "timestamp": "2026-11-09T14:33:00Z",
+                  "value": 11
+                }
+              ]
+            }
+          ],
+          "interval": "1m",
+          "market_context": {
+            "daily_watermark": null,
+            "data_kind": "test",
+            "feed_status": "unknown",
+            "interval_watermark": null,
+            "latest_receipt_time": null,
+            "latest_source_time": "2026-11-09T14:33:00Z",
+            "market": {
+              "label": "Market closed",
+              "next_open": "2026-12-07T14:30:00Z",
+              "session_close": "2026-12-04T21:00:00Z",
+              "session_open": "2026-12-04T14:30:00Z",
+              "status": "closed",
+              "timezone": "America/New_York"
+            },
+            "source": "TEST DATA CSV development fixture",
+            "watermark": null
+          },
+          "paper_position": {
+            "account_id": "strategy_ff6cbb10ec274509a68ffc51772e422e",
+            "average_cost": null,
+            "cash": 100000,
+            "order_count": 0,
+            "shares": 0
+          },
+          "purpose": "chat_context",
+          "python_crossover": {
+            "available": true,
+            "current": {
+              "fast": 13,
+              "slow": 11,
+              "timestamp": "2026-11-09T14:33:00Z"
+            },
+            "fast": "Fast SMA",
+            "previous": {
+              "fast": 9,
+              "slow": 10.5,
+              "timestamp": "2026-11-09T14:32:00Z"
+            },
+            "signal": "upward",
+            "slow": "Slow SMA"
+          },
+          "quantity": 1,
+          "readiness": {
+            "code": "ready",
+            "message": "SMA evidence is ready for assessment.",
+            "ready": true
+          },
+          "schema_version": 2,
+          "sma_pair": {
+            "fast_id": 1,
+            "slow_id": 2
+          },
+          "snapshot_id": "snap_82077fa5e2db49b78ede325da79f3619",
+          "strategy_account": {
+            "account_id": "strategy_ff6cbb10ec274509a68ffc51772e422e",
+            "average_cost": null,
+            "buying_power_cents": 10000000,
+            "cash": 100000,
+            "cash_cents": 10000000,
+            "cost_basis_cents": 0,
+            "execution_enabled": false,
+            "max_order_shares": 100,
+            "max_position_shares": 1000,
+            "name": "Strategy paper account",
+            "observed_at": "2026-12-05T22:35:10.859625Z",
+            "order_count": 0,
+            "pending_orders": [],
+            "realized_pnl_cents": 0,
+            "reserved_cash_cents": 0,
+            "shares": 0,
+            "state_updated_at": "2026-12-05T22:35:04.786901Z",
+            "symbol": "AAPL",
+            "version": 1
+          },
+          "strategy_version": "sma-long-only-v1",
+          "symbol": "AAPL"
+        },
+        "questions": [
+          {
+            "type": "choice",
+            "name": "action",
+            "instructions": "Which action fits this paper position and the strategy rules? Buy adds shares, sell reduces the position, hold keeps an open position, wait stays flat, and close exits the entire position.",
+            "choices": [
+              {
+                "value": "buy",
+                "description": "Add whole shares."
+              },
+              {
+                "value": "sell",
+                "description": "Reduce an open long position."
+              },
+              {
+                "value": "hold",
+                "description": "Keep an open position unchanged."
+              },
+              {
+                "value": "wait",
+                "description": "Stay flat with no position."
+              },
+              {
+                "value": "close",
+                "description": "Exit the entire open position."
+              }
+            ]
+          },
+          {
+            "type": "choice",
+            "name": "crossover",
+            "instructions": "At the selected candle, is an upward crossover, a downward crossover, or no crossover visible? Choose unreadable if the image cannot be assessed.",
+            "choices": [
+              {
+                "value": "upward",
+                "description": "Fast SMA crossed above slow SMA."
+              },
+              {
+                "value": "downward",
+                "description": "Fast SMA crossed below slow SMA."
+              },
+              {
+                "value": "none",
+                "description": "No crossover is visible at the cutoff."
+              },
+              {
+                "value": "unreadable",
+                "description": "The chart cannot be read reliably."
+              }
+            ]
+          },
+          {
+            "type": "choice",
+            "name": "evidence",
+            "instructions": "Is the visible chart sufficient to assess the signal at the cutoff?",
+            "choices": [
+              {
+                "value": "sufficient",
+                "description": "The visible chart is sufficient."
+              },
+              {
+                "value": "insufficient",
+                "description": "More visible history or detail is needed."
+              },
+              {
+                "value": "unreadable",
+                "description": "The image cannot be read."
+              }
+            ]
+          }
+        ],
+        "answers": [
+          {
+            "name": "action",
+            "choice": "buy",
+            "type": "choice",
+            "probability": 0.91
+          },
+          {
+            "name": "crossover",
+            "choice": "upward",
+            "type": "choice"
+          },
+          {
+            "name": "evidence",
+            "choice": "sufficient",
+            "type": "choice"
+          }
+        ],
+        "provider": "test",
+        "model": "smoke-model",
+        "image": {
+          "mime_type": "image/png",
+          "width": 872,
+          "height": 576,
+          "sha256": "d339d5e78cb70f6a3402384f5cb999af27bbb43c194efb8e1b1d9772ccfcd93f"
+        },
+        "capture_url": "/api/decisions/dec_68f734318e7a4738b730a2867ca290e8/capture",
+        "eligible_for_automation": false,
+        "eligibility_reasons": [],
+        "paper_orders_unchanged": true,
+        "reviewer_model": "smoke-model",
+        "review_questions": [
+          {
+            "type": "choice",
+            "name": "verdict",
+            "instructions": "Review the analyst's actual action and chart answers against the frozen snapshot and backend facts. Accept only when the image supports the signal, the action follows the simple SMA strategy, and the paper account can support the full configured quantity when buying. Use the supplied risk limits.",
+            "choices": [
+              {
+                "value": "accept",
+                "description": "Proposal is supported."
+              },
+              {
+                "value": "reject_insufficient_cash",
+                "description": "Cannot afford the configured entry."
+              },
+              {
+                "value": "reject_unsupported_signal",
+                "description": "Signal or action is unsupported."
+              },
+              {
+                "value": "reject_insufficient_evidence",
+                "description": "Chart evidence is inadequate."
+              },
+              {
+                "value": "reject_other",
+                "description": "Another issue prevents acceptance."
+              }
+            ]
+          }
+        ],
+        "reviewer_answers": [
+          {
+            "type": "choice",
+            "name": "verdict",
+            "choice": "accept"
+          }
+        ],
+        "final_check": {
+          "action": "buy",
+          "reviewer_verdict": "accept",
+          "facts": {
+            "symbol": "AAPL",
+            "cutoff": "2026-11-09T14:33:00Z",
+            "price": 13,
+            "cash": 100000,
+            "shares": 0,
+            "one_share_affordable": true,
+            "quantity": 1,
+            "estimated_cost_cents": 1300,
+            "buying_power_cents": 10000000,
+            "full_quantity_affordable": true,
+            "max_order_shares": 100,
+            "max_position_shares": 1000,
+            "pending_orders": [],
+            "python_crossover": {
+              "available": true,
+              "current": {
+                "fast": 13,
+                "slow": 11,
+                "timestamp": "2026-11-09T14:33:00Z"
+              },
+              "fast": "Fast SMA",
+              "previous": {
+                "fast": 9,
+                "slow": 10.5,
+                "timestamp": "2026-11-09T14:32:00Z"
+              },
+              "signal": "upward",
+              "slow": "Slow SMA"
+            }
+          },
+          "estimated_effect": {
+            "applied": false,
+            "quantity": 1,
+            "cash_before_cents": 10000000,
+            "shares_before": 0,
+            "cash_after_cents": 9998700,
+            "shares_after": 1
+          },
+          "rules_passed": true,
+          "passed": true,
+          "assessment": {
+            "assessment_passed": true,
+            "analyst_status": "completed",
+            "reviewer_status": "completed",
+            "assessment_status": "passed",
+            "explanation": {
+              "summary": "Buy supported by the completed-candle strategy and reviewer checks.",
+              "evidence": [
+                "AAPL 1m through 2026-11-09T14:33:00Z UTC.",
+                "Fast SMA 9.000000 → 13.000000; slow SMA 10.500000 → 11.000000. Crossover: upward.",
+                "Strategy account v1: $100000.00 available, 0 shares; configured entry 1 shares costs an estimated $13.00."
+              ],
+              "reasons": [],
+              "basis": "Application explanation from recorded facts and checks; not hidden model reasoning.",
+              "uncertainty": [
+                "A chart/strategy match does not establish future profitability.",
+                "Simulation uses stored last prices, not executable bid/ask quotes."
+              ]
+            },
+            "current_validity": {
+              "valid": true,
+              "reasons": [],
+              "checked_at": "2026-12-05T22:35:11.175572+00:00",
+              "expires_at": "2026-12-05T22:36:10.860082Z"
+            },
+            "execution": {
+              "enabled": false,
+              "status": "not_submitted",
+              "blocking_reasons": [
+                "feature_1_advisory_only",
+                "market_not_open",
+                "source_stale_or_unknown",
+                "live_receipt_unverified",
+                "constructed_feed"
+              ],
+              "source_age_seconds": 2275331.190389,
+              "account_unchanged": true
+            },
+            "audit": {
+              "schema_version": 2,
+              "strategy_version": "sma-long-only-v1",
+              "latency_ms": 104,
+              "provider_calls": 2,
+              "analyst_usage": null,
+              "reviewer_usage": null
+            }
+          }
+        },
+        "analyst_error": null,
+        "reviewer_error": null,
+        "assessment_passed": true,
+        "analyst_status": "completed",
+        "reviewer_status": "completed",
+        "assessment_status": "passed",
+        "explanation": {
+          "summary": "Buy supported by the completed-candle strategy and reviewer checks.",
+          "evidence": [
+            "AAPL 1m through 2026-11-09T14:33:00Z UTC.",
+            "Fast SMA 9.000000 → 13.000000; slow SMA 10.500000 → 11.000000. Crossover: upward.",
+            "Strategy account v1: $100000.00 available, 0 shares; configured entry 1 shares costs an estimated $13.00."
+          ],
+          "reasons": [],
+          "basis": "Application explanation from recorded facts and checks; not hidden model reasoning.",
+          "uncertainty": [
+            "A chart/strategy match does not establish future profitability.",
+            "Simulation uses stored last prices, not executable bid/ask quotes."
+          ]
+        },
+        "current_validity": {
+          "valid": true,
+          "reasons": [],
+          "checked_at": "2026-12-05T22:35:11.175572+00:00",
+          "expires_at": "2026-12-05T22:36:10.860082Z"
+        },
+        "execution": {
+          "enabled": false,
+          "status": "not_submitted",
+          "blocking_reasons": [
+            "feature_1_advisory_only",
+            "market_not_open",
+            "source_stale_or_unknown",
+            "live_receipt_unverified",
+            "constructed_feed"
+          ],
+          "source_age_seconds": 2275331.190389,
+          "account_unchanged": true
+        },
+        "audit": {
+          "schema_version": 2,
+          "strategy_version": "sma-long-only-v1",
+          "latency_ms": 104,
+          "provider_calls": 2,
+          "analyst_usage": null,
+          "reviewer_usage": null
+        },
+        "request_id": "snap_82077fa5e2db49b78ede325da79f3619"
+      },
+      "previous_assessment": {
+        "status": "ok",
+        "data_mode": "live",
+        "ticker": "AAPL",
+        "interval": "1m",
+        "chart_time": "2026-11-09T14:32:00Z",
+        "snapshot_id": "snap_628f89d9c166485eb9dbe8f210b47403",
+        "choice": "wait",
+        "probability": 0.82,
+        "python_crossover": "downward",
+        "reviewer_verdict": "accept",
+        "eligible_for_automation": false,
+        "assessment_passed": true,
+        "capture_url": "/api/decisions/dec_0d6585d7ce9a49dabd065133180d0aab/capture",
+        "decision": {
+          "decision_id": "dec_0d6585d7ce9a49dabd065133180d0aab",
+          "snapshot": {
+            "account_context": "Actual backend-owned Strategy paper account at assessment time; private page account excluded. Advisory only.",
+            "account_fingerprint": "2797f83a16d1773f78b8e2d86a115e51b94906656bbe3f1b519dafced64f54d4",
+            "candles": [
+              {
+                "close": 10,
+                "high": 11,
+                "low": 9,
+                "open": 9,
+                "timestamp": "2026-11-09T14:30:00Z",
+                "volume": 100
+              },
+              {
+                "close": 12,
+                "high": 13,
+                "low": 10,
+                "open": 10,
+                "timestamp": "2026-11-09T14:31:00Z",
+                "volume": 100
+              },
+              {
+                "close": 9,
+                "high": 12,
+                "low": 8,
+                "open": 12,
+                "timestamp": "2026-11-09T14:32:00Z",
+                "volume": 100
+              }
+            ],
+            "chart_range": {
+              "candles": 3,
+              "end": "2026-11-09T14:32:00Z",
+              "start": "2026-11-09T14:30:00Z"
+            },
+            "completion": [
+              {
+                "available_minutes": 1,
+                "coverage_complete": true,
+                "expected_minutes": 1,
+                "interval_ended": true,
+                "session": "2026-11-09",
+                "session_close": "2026-11-09T21:00:00Z",
+                "session_open": "2026-11-09T14:30:00Z",
+                "timestamp": "2026-11-09T14:30:00Z",
+                "volume_known": true
+              },
+              {
+                "available_minutes": 1,
+                "coverage_complete": true,
+                "expected_minutes": 1,
+                "interval_ended": true,
+                "session": "2026-11-09",
+                "session_close": "2026-11-09T21:00:00Z",
+                "session_open": "2026-11-09T14:30:00Z",
+                "timestamp": "2026-11-09T14:31:00Z",
+                "volume_known": true
+              },
+              {
+                "available_minutes": 1,
+                "coverage_complete": true,
+                "expected_minutes": 1,
+                "interval_ended": true,
+                "session": "2026-11-09",
+                "session_close": "2026-11-09T21:00:00Z",
+                "session_open": "2026-11-09T14:30:00Z",
+                "timestamp": "2026-11-09T14:32:00Z",
+                "volume_known": true
+              }
+            ],
+            "created_at": "2026-12-05T22:35:07.800936Z",
+            "cutoff": "2026-11-09T14:32:00Z",
+            "data_mode": "live",
+            "evidence_hash": "f78c7de6b9fe43157354978413ba53d4f7696426db7a978b3999b299a3c03ec1",
+            "evidence_hash_version": 2,
+            "expires_at": "2026-12-05T22:36:07.800936Z",
+            "indicators": [
+              {
+                "created_at_utc": "2026-12-05T22:34:56.300209Z",
+                "indicator_id": 1,
+                "name": "Fast SMA",
+                "settings": {
+                  "window": 1
+                },
+                "symbol": "AAPL",
+                "timeframe": "1m",
+                "type": "sma",
+                "units": "price",
+                "values": [
+                  {
+                    "timestamp": "2026-11-09T14:30:00Z",
+                    "value": 10
+                  },
+                  {
+                    "timestamp": "2026-11-09T14:31:00Z",
+                    "value": 12
+                  },
+                  {
+                    "timestamp": "2026-11-09T14:32:00Z",
+                    "value": 9
+                  }
+                ]
+              },
+              {
+                "created_at_utc": "2026-12-05T22:34:58.180088Z",
+                "indicator_id": 2,
+                "name": "Slow SMA",
+                "settings": {
+                  "window": 2
+                },
+                "symbol": "AAPL",
+                "timeframe": "1m",
+                "type": "sma",
+                "units": "price",
+                "values": [
+                  {
+                    "timestamp": "2026-11-09T14:30:00Z",
+                    "value": null
+                  },
+                  {
+                    "timestamp": "2026-11-09T14:31:00Z",
+                    "value": 11
+                  },
+                  {
+                    "timestamp": "2026-11-09T14:32:00Z",
+                    "value": 10.5
+                  }
+                ]
+              }
+            ],
+            "interval": "1m",
+            "market_context": {
+              "daily_watermark": null,
+              "data_kind": "test",
+              "feed_status": "unknown",
+              "interval_watermark": null,
+              "latest_receipt_time": null,
+              "latest_source_time": "2026-11-09T14:32:00Z",
+              "market": {
+                "label": "Market closed",
+                "next_open": "2026-12-07T14:30:00Z",
+                "session_close": "2026-12-04T21:00:00Z",
+                "session_open": "2026-12-04T14:30:00Z",
+                "status": "closed",
+                "timezone": "America/New_York"
+              },
+              "source": "TEST DATA CSV development fixture",
+              "watermark": null
+            },
+            "paper_position": {
+              "account_id": "strategy_ff6cbb10ec274509a68ffc51772e422e",
+              "average_cost": null,
+              "cash": 100000,
+              "order_count": 0,
+              "shares": 0
+            },
+            "purpose": "chat_context",
+            "python_crossover": {
+              "available": true,
+              "current": {
+                "fast": 9,
+                "slow": 10.5,
+                "timestamp": "2026-11-09T14:32:00Z"
+              },
+              "fast": "Fast SMA",
+              "previous": {
+                "fast": 12,
+                "slow": 11,
+                "timestamp": "2026-11-09T14:31:00Z"
+              },
+              "signal": "downward",
+              "slow": "Slow SMA"
+            },
+            "quantity": 1,
+            "readiness": {
+              "code": "ready",
+              "message": "SMA evidence is ready for assessment.",
+              "ready": true
+            },
+            "schema_version": 2,
+            "sma_pair": {
+              "fast_id": 1,
+              "slow_id": 2
+            },
+            "snapshot_id": "snap_628f89d9c166485eb9dbe8f210b47403",
+            "strategy_account": {
+              "account_id": "strategy_ff6cbb10ec274509a68ffc51772e422e",
+              "average_cost": null,
+              "buying_power_cents": 10000000,
+              "cash": 100000,
+              "cash_cents": 10000000,
+              "cost_basis_cents": 0,
+              "execution_enabled": false,
+              "max_order_shares": 100,
+              "max_position_shares": 1000,
+              "name": "Strategy paper account",
+              "observed_at": "2026-12-05T22:35:07.800406Z",
+              "order_count": 0,
+              "pending_orders": [],
+              "realized_pnl_cents": 0,
+              "reserved_cash_cents": 0,
+              "shares": 0,
+              "state_updated_at": "2026-12-05T22:35:04.786901Z",
+              "symbol": "AAPL",
+              "version": 1
+            },
+            "strategy_version": "sma-long-only-v1",
+            "symbol": "AAPL"
+          },
+          "questions": [
+            {
+              "type": "choice",
+              "name": "action",
+              "instructions": "Which action fits this paper position and the strategy rules? Buy adds shares, sell reduces the position, hold keeps an open position, wait stays flat, and close exits the entire position.",
+              "choices": [
+                {
+                  "value": "buy",
+                  "description": "Add whole shares."
+                },
+                {
+                  "value": "sell",
+                  "description": "Reduce an open long position."
+                },
+                {
+                  "value": "hold",
+                  "description": "Keep an open position unchanged."
+                },
+                {
+                  "value": "wait",
+                  "description": "Stay flat with no position."
+                },
+                {
+                  "value": "close",
+                  "description": "Exit the entire open position."
+                }
+              ]
+            },
+            {
+              "type": "choice",
+              "name": "crossover",
+              "instructions": "At the selected candle, is an upward crossover, a downward crossover, or no crossover visible? Choose unreadable if the image cannot be assessed.",
+              "choices": [
+                {
+                  "value": "upward",
+                  "description": "Fast SMA crossed above slow SMA."
+                },
+                {
+                  "value": "downward",
+                  "description": "Fast SMA crossed below slow SMA."
+                },
+                {
+                  "value": "none",
+                  "description": "No crossover is visible at the cutoff."
+                },
+                {
+                  "value": "unreadable",
+                  "description": "The chart cannot be read reliably."
+                }
+              ]
+            },
+            {
+              "type": "choice",
+              "name": "evidence",
+              "instructions": "Is the visible chart sufficient to assess the signal at the cutoff?",
+              "choices": [
+                {
+                  "value": "sufficient",
+                  "description": "The visible chart is sufficient."
+                },
+                {
+                  "value": "insufficient",
+                  "description": "More visible history or detail is needed."
+                },
+                {
+                  "value": "unreadable",
+                  "description": "The image cannot be read."
+                }
+              ]
+            }
+          ],
+          "answers": [
+            {
+              "name": "action",
+              "choice": "wait",
+              "type": "choice",
+              "probability": 0.82
+            },
+            {
+              "name": "crossover",
+              "choice": "downward",
+              "type": "choice"
+            },
+            {
+              "name": "evidence",
+              "choice": "sufficient",
+              "type": "choice"
+            }
+          ],
+          "provider": "test",
+          "model": "smoke-model",
+          "image": {
+            "mime_type": "image/png",
+            "width": 872,
+            "height": 576,
+            "sha256": "8234488f14156cce09c32b3dc9ecb526247274390f71e50a0d6c335381abd73e"
+          },
+          "capture_url": "/api/decisions/dec_0d6585d7ce9a49dabd065133180d0aab/capture",
+          "eligible_for_automation": false,
+          "eligibility_reasons": [],
+          "paper_orders_unchanged": true,
+          "reviewer_model": "smoke-model",
+          "review_questions": [
+            {
+              "type": "choice",
+              "name": "verdict",
+              "instructions": "Review the analyst's actual action and chart answers against the frozen snapshot and backend facts. Accept only when the image supports the signal, the action follows the simple SMA strategy, and the paper account can support the full configured quantity when buying. Use the supplied risk limits.",
+              "choices": [
+                {
+                  "value": "accept",
+                  "description": "Proposal is supported."
+                },
+                {
+                  "value": "reject_insufficient_cash",
+                  "description": "Cannot afford the configured entry."
+                },
+                {
+                  "value": "reject_unsupported_signal",
+                  "description": "Signal or action is unsupported."
+                },
+                {
+                  "value": "reject_insufficient_evidence",
+                  "description": "Chart evidence is inadequate."
+                },
+                {
+                  "value": "reject_other",
+                  "description": "Another issue prevents acceptance."
+                }
+              ]
+            }
+          ],
+          "reviewer_answers": [
+            {
+              "type": "choice",
+              "name": "verdict",
+              "choice": "accept"
+            }
+          ],
+          "final_check": {
+            "action": "wait",
+            "reviewer_verdict": "accept",
+            "facts": {
+              "symbol": "AAPL",
+              "cutoff": "2026-11-09T14:32:00Z",
+              "price": 9,
+              "cash": 100000,
+              "shares": 0,
+              "one_share_affordable": true,
+              "quantity": 1,
+              "estimated_cost_cents": 900,
+              "buying_power_cents": 10000000,
+              "full_quantity_affordable": true,
+              "max_order_shares": 100,
+              "max_position_shares": 1000,
+              "pending_orders": [],
+              "python_crossover": {
+                "available": true,
+                "current": {
+                  "fast": 9,
+                  "slow": 10.5,
+                  "timestamp": "2026-11-09T14:32:00Z"
+                },
+                "fast": "Fast SMA",
+                "previous": {
+                  "fast": 12,
+                  "slow": 11,
+                  "timestamp": "2026-11-09T14:31:00Z"
+                },
+                "signal": "downward",
+                "slow": "Slow SMA"
+              }
+            },
+            "estimated_effect": {
+              "applied": false,
+              "quantity": 0,
+              "cash_before_cents": 10000000,
+              "shares_before": 0,
+              "cash_after_cents": 10000000,
+              "shares_after": 0
+            },
+            "rules_passed": true,
+            "passed": true,
+            "assessment": {
+              "assessment_passed": true,
+              "analyst_status": "completed",
+              "reviewer_status": "completed",
+              "assessment_status": "passed",
+              "explanation": {
+                "summary": "Wait supported by the completed-candle strategy and reviewer checks.",
+                "evidence": [
+                  "AAPL 1m through 2026-11-09T14:32:00Z UTC.",
+                  "Fast SMA 12.000000 → 9.000000; slow SMA 11.000000 → 10.500000. Crossover: downward.",
+                  "Strategy account v1: $100000.00 available, 0 shares; configured entry 1 shares costs an estimated $9.00.",
+                  "No entry is proposed; remain flat."
+                ],
+                "reasons": [],
+                "basis": "Application explanation from recorded facts and checks; not hidden model reasoning.",
+                "uncertainty": [
+                  "A chart/strategy match does not establish future profitability.",
+                  "Simulation uses stored last prices, not executable bid/ask quotes."
+                ]
+              },
+              "current_validity": {
+                "valid": true,
+                "reasons": [],
+                "checked_at": "2026-12-05T22:35:08.250416+00:00",
+                "expires_at": "2026-12-05T22:36:07.800936Z"
+              },
+              "execution": {
+                "enabled": false,
+                "status": "not_submitted",
+                "blocking_reasons": [
+                  "feature_1_advisory_only",
+                  "market_not_open",
+                  "source_stale_or_unknown",
+                  "live_receipt_unverified",
+                  "constructed_feed"
+                ],
+                "source_age_seconds": 2275388.262457,
+                "account_unchanged": true
+              },
+              "audit": {
+                "schema_version": 2,
+                "strategy_version": "sma-long-only-v1",
+                "latency_ms": 232,
+                "provider_calls": 2,
+                "analyst_usage": null,
+                "reviewer_usage": null
+              }
+            }
+          },
+          "analyst_error": null,
+          "reviewer_error": null,
+          "assessment_passed": true,
+          "analyst_status": "completed",
+          "reviewer_status": "completed",
+          "assessment_status": "passed",
+          "explanation": {
+            "summary": "Wait supported by the completed-candle strategy and reviewer checks.",
+            "evidence": [
+              "AAPL 1m through 2026-11-09T14:32:00Z UTC.",
+              "Fast SMA 12.000000 → 9.000000; slow SMA 11.000000 → 10.500000. Crossover: downward.",
+              "Strategy account v1: $100000.00 available, 0 shares; configured entry 1 shares costs an estimated $9.00.",
+              "No entry is proposed; remain flat."
+            ],
+            "reasons": [],
+            "basis": "Application explanation from recorded facts and checks; not hidden model reasoning.",
+            "uncertainty": [
+              "A chart/strategy match does not establish future profitability.",
+              "Simulation uses stored last prices, not executable bid/ask quotes."
+            ]
+          },
+          "current_validity": {
+            "valid": true,
+            "reasons": [],
+            "checked_at": "2026-12-05T22:35:08.250416+00:00",
+            "expires_at": "2026-12-05T22:36:07.800936Z"
+          },
+          "execution": {
+            "enabled": false,
+            "status": "not_submitted",
+            "blocking_reasons": [
+              "feature_1_advisory_only",
+              "market_not_open",
+              "source_stale_or_unknown",
+              "live_receipt_unverified",
+              "constructed_feed"
+            ],
+            "source_age_seconds": 2275388.262457,
+            "account_unchanged": true
+          },
+          "audit": {
+            "schema_version": 2,
+            "strategy_version": "sma-long-only-v1",
+            "latency_ms": 232,
+            "provider_calls": 2,
+            "analyst_usage": null,
+            "reviewer_usage": null
+          },
+          "request_id": "snap_628f89d9c166485eb9dbe8f210b47403"
+        }
+      }
+    }
+  },
+  {
+    "question": "Run a new decision for this chart and compare it with the earlier assessment.",
+    "text": "AssistantAAPL at 2026-11-09T14:33:00Z: the chart assessment returned buy with probability 91%. Python crossover: upward; reviewer: accept. Final check: passed.  No earlier assessment exists for this ticker and data mode in this conversation. This is advisory only.Ticker AAPL · live · chart time 2026-11-09T14:33:00Z · choice buy · probability 91%Tool 1: assess_current_chartArguments{\"compare_with_previous\":true}Returned result{\n  \"status\": \"ok\",\n  \"data_mode\": \"live\",\n  \"ticker\": \"AAPL\",\n  \"interval\": \"1m\",\n  \"chart_time\": \"2026-11-09T14:33:00Z\",\n  \"snapshot_id\": \"snap_499f744a8606496ca658acfa35625628\",\n  \"choice\": \"buy\",\n  \"probability\": 0.91,\n  \"python_crossover\": \"upward\",\n  \"reviewer_verdict\": \"accept\",\n  \"eligible_for_automation\": false,\n  \"assessment_passed\": true,\n  \"capture_url\": \"/api/decisions/dec_db74f45e4f1d47eba994803eaab76c32/capture\",\n  \"decision\": {\n    \"decision_id\": \"dec_db74f45e4f1d47eba994803eaab76c32\",\n    \"snapshot\": {\n      \"account_context\": \"Actual backend-owned Strategy paper account at assessment time; private page account excluded. Advisory only.\",\n      \"account_fingerprint\": \"2797f83a16d1773f78b8e2d86a115e51b94906656bbe3f1b519dafced64f54d4\",\n      \"candles\": [\n        {\n          \"close\": 10,\n          \"high\": 11,\n          \"low\": 9,\n          \"open\": 9,\n          \"timestamp\": \"2026-11-09T14:30:00Z\",\n          \"volume\": 100\n        },\n        {\n          \"close\": 12,\n          \"high\": 13,\n          \"low\": 10,\n          \"open\": 10,\n          \"timestamp\": \"2026-11-09T14:31:00Z\",\n          \"volume\": 100\n        },\n        {\n          \"close\": 9,\n          \"high\": 12,\n          \"low\": 8,\n          \"open\": 12,\n          \"timestamp\": \"2026-11-09T14:32:00Z\",\n          \"volume\": 100\n        },\n        {\n          \"close\": 13,\n          \"high\": 14,\n          \"low\": 8,\n          \"open\": 9,\n          \"timestamp\": \"2026-11-09T14:33:00Z\",\n          \"volume\": 100\n        }\n      ],\n      \"chart_range\": {\n        \"candles\": 4,\n        \"end\": \"2026-11-09T14:33:00Z\",\n        \"start\": \"2026-11-09T14:30:00Z\"\n      },\n      \"completion\": [\n        {\n          \"available_minutes\": 1,\n          \"coverage_complete\": true,\n          \"expected_minutes\": 1,\n          \"interval_ended\": true,\n          \"session\": \"2026-11-09\",\n          \"session_close\": \"2026-11-09T21:00:00Z\",\n          \"session_open\": \"2026-11-09T14:30:00Z\",\n          \"timestamp\": \"2026-11-09T14:30:00Z\",\n          \"volume_known\": true\n        },\n        {\n          \"available_minutes\": 1,\n          \"coverage_complete\": true,\n          \"expected_minutes\": 1,\n          \"interval_ended\": true,\n          \"session\": \"2026-11-09\",\n          \"session_close\": \"2026-11-09T21:00:00Z\",\n          \"session_open\": \"2026-11-09T14:30:00Z\",\n          \"timestamp\": \"2026-11-09T14:31:00Z\",\n          \"volume_known\": true\n        },\n        {\n          \"available_minutes\": 1,\n          \"coverage_complete\": true,\n          \"expected_minutes\": 1,\n          \"interval_ended\": true,\n          \"session\": \"2026-11-09\",\n          \"session_close\": \"2026-11-09T21:00:00Z\",\n          \"session_open\": \"2026-11-09T14:30:00Z\",\n          \"timestamp\": \"2026-11-09T14:32:00Z\",\n          \"volume_known\": true\n        },\n        {\n          \"available_minutes\": 1,\n          \"coverage_complete\": true,\n          \"expected_minutes\": 1,\n          \"interval_ended\": true,\n          \"session\": \"2026-11-09\",\n          \"session_close\": \"2026-11-09T21:00:00Z\",\n          \"session_open\": \"2026-11-09T14:30:00Z\",\n          \"timestamp\": \"2026-11-09T14:33:00Z\",\n          \"volume_known\": true\n        }\n      ],\n      \"created_at\": \"2026-12-05T22:35:20.845012Z\",\n      \"cutoff\": \"2026-11-09T14:33:00Z\",\n      \"data_mode\": \"live\",\n      \"evidence_hash\": \"827813d130800923f0440520901b8651fe283e64e4d12b230bf8a0fb159fbf9b\",\n      \"evidence_hash_version\": 2,\n      \"expires_at\": \"2026-12-05T22:36:20.845012Z\",\n      \"indicators\": [\n        {\n          \"created_at_utc\": \"2026-12-05T22:34:56.300209Z\",\n          \"indicator_id\": 1,\n          \"name\": \"Fast SMA\",\n          \"settings\": {\n            \"window\": 1\n          },\n          \"symbol\": \"AAPL\",\n          \"timeframe\": \"1m\",\n          \"type\": \"sma\",\n          \"units\": \"price\",\n          \"values\": [\n            {\n              \"timestamp\": \"2026-11-09T14:30:00Z\",\n              \"value\": 10\n            },\n            {\n              \"timestamp\": \"2026-11-09T14:31:00Z\",\n              \"value\": 12\n            },\n            {\n              \"timestamp\": \"2026-11-09T14:32:00Z\",\n              \"value\": 9\n            },\n            {\n              \"timestamp\": \"2026-11-09T14:33:00Z\",\n              \"value\": 13\n            }\n          ]\n        },\n        {\n          \"created_at_utc\": \"2026-12-05T22:34:58.180088Z\",\n          \"indicator_id\": 2,\n          \"name\": \"Slow SMA\",\n          \"settings\": {\n            \"window\": 2\n          },\n          \"symbol\": \"AAPL\",\n          \"timeframe\": \"1m\",\n          \"type\": \"sma\",\n          \"units\": \"price\",\n          \"values\": [\n            {\n              \"timestamp\": \"2026-11-09T14:30:00Z\",\n              \"value\": null\n            },\n            {\n              \"timestamp\": \"2026-11-09T14:31:00Z\",\n              \"value\": 11\n            },\n            {\n              \"timestamp\": \"2026-11-09T14:32:00Z\",\n              \"value\": 10.5\n            },\n            {\n              \"timestamp\": \"2026-11-09T14:33:00Z\",\n              \"value\": 11\n            }\n          ]\n        }\n      ],\n      \"interval\": \"1m\",\n      \"market_context\": {\n        \"daily_watermark\": null,\n        \"data_kind\": \"test\",\n        \"feed_status\": \"unknown\",\n        \"interval_watermark\": null,\n        \"latest_receipt_time\": null,\n        \"latest_source_time\": \"2026-11-09T14:33:00Z\",\n        \"market\": {\n          \"label\": \"Market closed\",\n          \"next_open\": \"2026-12-07T14:30:00Z\",\n          \"session_close\": \"2026-12-04T21:00:00Z\",\n          \"session_open\": \"2026-12-04T14:30:00Z\",\n          \"status\": \"closed\",\n          \"timezone\": \"America/New_York\"\n        },\n        \"source\": \"TEST DATA CSV development fixture\",\n        \"watermark\": null\n      },\n      \"paper_position\": {\n        \"account_id\": \"strategy_ff6cbb10ec274509a68ffc51772e422e\",\n        \"average_cost\": null,\n        \"cash\": 100000,\n        \"order_count\": 0,\n        \"shares\": 0\n      },\n      \"purpose\": \"chat_context\",\n      \"python_crossover\": {\n        \"available\": true,\n        \"current\": {\n          \"fast\": 13,\n          \"slow\": 11,\n          \"timestamp\": \"2026-11-09T14:33:00Z\"\n        },\n        \"fast\": \"Fast SMA\",\n        \"previous\": {\n          \"fast\": 9,\n          \"slow\": 10.5,\n          \"timestamp\": \"2026-11-09T14:32:00Z\"\n        },\n        \"signal\": \"upward\",\n        \"slow\": \"Slow SMA\"\n      },\n      \"quantity\": 1,\n      \"readiness\": {\n        \"code\": \"ready\",\n        \"message\": \"SMA evidence is ready for assessment.\",\n        \"ready\": true\n      },\n      \"schema_version\": 2,\n      \"sma_pair\": {\n        \"fast_id\": 1,\n        \"slow_id\": 2\n      },\n      \"snapshot_id\": \"snap_499f744a8606496ca658acfa35625628\",\n      \"strategy_account\": {\n        \"account_id\": \"strategy_ff6cbb10ec274509a68ffc51772e422e\",\n        \"average_cost\": null,\n        \"buying_power_cents\": 10000000,\n        \"cash\": 100000,\n        \"cash_cents\": 10000000,\n        \"cost_basis_cents\": 0,\n        \"execution_enabled\": false,\n        \"max_order_shares\": 100,\n        \"max_position_shares\": 1000,\n        \"name\": \"Strategy paper account\",\n        \"observed_at\": \"2026-12-05T22:35:20.844572Z\",\n        \"order_count\": 0,\n        \"pending_orders\": [],\n        \"realized_pnl_cents\": 0,\n        \"reserved_cash_cents\": 0,\n        \"shares\": 0,\n        \"state_updated_at\": \"2026-12-05T22:35:04.786901Z\",\n        \"symbol\": \"AAPL\",\n        \"version\": 1\n      },\n      \"strategy_version\": \"sma-long-only-v1\",\n      \"symbol\": \"AAPL\"\n    },\n    \"questions\": [\n      {\n        \"type\": \"choice\",\n        \"name\": \"action\",\n        \"instructions\": \"Which action fits this paper position and the strategy rules? Buy adds shares, sell reduces the position, hold keeps an open position, wait stays flat, and close exits the entire position.\",\n        \"choices\": [\n          {\n            \"value\": \"buy\",\n            \"description\": \"Add whole shares.\"\n          },\n          {\n            \"value\": \"sell\",\n            \"description\": \"Reduce an open long position.\"\n          },\n          {\n            \"value\": \"hold\",\n            \"description\": \"Keep an open position unchanged.\"\n          },\n          {\n            \"value\": \"wait\",\n            \"description\": \"Stay flat with no position.\"\n          },\n          {\n            \"value\": \"close\",\n            \"description\": \"Exit the entire open position.\"\n          }\n        ]\n      },\n      {\n        \"type\": \"choice\",\n        \"name\": \"crossover\",\n        \"instructions\": \"At the selected candle, is an upward crossover, a downward crossover, or no crossover visible? Choose unreadable if the image cannot be assessed.\",\n        \"choices\": [\n          {\n            \"value\": \"upward\",\n            \"description\": \"Fast SMA crossed above slow SMA.\"\n          },\n          {\n            \"value\": \"downward\",\n            \"description\": \"Fast SMA crossed below slow SMA.\"\n          },\n          {\n            \"value\": \"none\",\n            \"description\": \"No crossover is visible at the cutoff.\"\n          },\n          {\n            \"value\": \"unreadable\",\n            \"description\": \"The chart cannot be read reliably.\"\n          }\n        ]\n      },\n      {\n        \"type\": \"choice\",\n        \"name\": \"evidence\",\n        \"instructions\": \"Is the visible chart sufficient to assess the signal at the cutoff?\",\n        \"choices\": [\n          {\n            \"value\": \"sufficient\",\n            \"description\": \"The visible chart is sufficient.\"\n          },\n          {\n            \"value\": \"insufficient\",\n            \"description\": \"More visible history or detail is needed.\"\n          },\n          {\n            \"value\": \"unreadable\",\n            \"description\": \"The image cannot be read.\"\n          }\n        ]\n      }\n    ],\n    \"answers\": [\n      {\n        \"name\": \"action\",\n        \"choice\": \"buy\",\n        \"type\": \"choice\",\n        \"probability\": 0.91\n      },\n      {\n        \"name\": \"crossover\",\n        \"choice\": \"upward\",\n        \"type\": \"choice\"\n      },\n      {\n        \"name\": \"evidence\",\n        \"choice\": \"sufficient\",\n        \"type\": \"choice\"\n      }\n    ],\n    \"provider\": \"test\",\n    \"model\": \"smoke-model\",\n    \"image\": {\n      \"mime_type\": \"image/png\",\n      \"width\": 872,\n      \"height\": 576,\n      \"sha256\": \"d339d5e78cb70f6a3402384f5cb999af27bbb43c194efb8e1b1d9772ccfcd93f\"\n    },\n    \"capture_url\": \"/api/decisions/dec_db74f45e4f1d47eba994803eaab76c32/capture\",\n    \"eligible_for_automation\": false,\n    \"eligibility_reasons\": [],\n    \"paper_orders_unchanged\": true,\n    \"reviewer_model\": \"smoke-model\",\n    \"review_questions\": [\n      {\n        \"type\": \"choice\",\n        \"name\": \"verdict\",\n        \"instructions\": \"Review the analyst's actual action and chart answers against the frozen snapshot and backend facts. Accept only when the image supports the signal, the action follows the simple SMA strategy, and the paper account can support the full configured quantity when buying. Use the supplied risk limits.\",\n        \"choices\": [\n          {\n            \"value\": \"accept\",\n            \"description\": \"Proposal is supported.\"\n          },\n          {\n            \"value\": \"reject_insufficient_cash\",\n            \"description\": \"Cannot afford the configured entry.\"\n          },\n          {\n            \"value\": \"reject_unsupported_signal\",\n            \"description\": \"Signal or action is unsupported.\"\n          },\n          {\n            \"value\": \"reject_insufficient_evidence\",\n            \"description\": \"Chart evidence is inadequate.\"\n          },\n          {\n            \"value\": \"reject_other\",\n            \"description\": \"Another issue prevents acceptance.\"\n          }\n        ]\n      }\n    ],\n    \"reviewer_answers\": [\n      {\n        \"type\": \"choice\",\n        \"name\": \"verdict\",\n        \"choice\": \"accept\"\n      }\n    ],\n    \"final_check\": {\n      \"action\": \"buy\",\n      \"reviewer_verdict\": \"accept\",\n      \"facts\": {\n        \"symbol\": \"AAPL\",\n        \"cutoff\": \"2026-11-09T14:33:00Z\",\n        \"price\": 13,\n        \"cash\": 100000,\n        \"shares\": 0,\n        \"one_share_affordable\": true,\n        \"quantity\": 1,\n        \"estimated_cost_cents\": 1300,\n        \"buying_power_cents\": 10000000,\n        \"full_quantity_affordable\": true,\n        \"max_order_shares\": 100,\n        \"max_position_shares\": 1000,\n        \"pending_orders\": [],\n        \"python_crossover\": {\n          \"available\": true,\n          \"current\": {\n            \"fast\": 13,\n            \"slow\": 11,\n            \"timestamp\": \"2026-11-09T14:33:00Z\"\n          },\n          \"fast\": \"Fast SMA\",\n          \"previous\": {\n            \"fast\": 9,\n            \"slow\": 10.5,\n            \"timestamp\": \"2026-11-09T14:32:00Z\"\n          },\n          \"signal\": \"upward\",\n          \"slow\": \"Slow SMA\"\n        }\n      },\n      \"estimated_effect\": {\n        \"applied\": false,\n        \"quantity\": 1,\n        \"cash_before_cents\": 10000000,\n        \"shares_before\": 0,\n        \"cash_after_cents\": 9998700,\n        \"shares_after\": 1\n      },\n      \"rules_passed\": true,\n      \"passed\": true,\n      \"assessment\": {\n        \"assessment_passed\": true,\n        \"analyst_status\": \"completed\",\n        \"reviewer_status\": \"completed\",\n        \"assessment_status\": \"passed\",\n        \"explanation\": {\n          \"summary\": \"Buy supported by the completed-candle strategy and reviewer checks.\",\n          \"evidence\": [\n            \"AAPL 1m through 2026-11-09T14:33:00Z UTC.\",\n            \"Fast SMA 9.000000 → 13.000000; slow SMA 10.500000 → 11.000000. Crossover: upward.\",\n            \"Strategy account v1: $100000.00 available, 0 shares; configured entry 1 shares costs an estimated $13.00.\"\n          ],\n          \"reasons\": [],\n          \"basis\": \"Application explanation from recorded facts and checks; not hidden model reasoning.\",\n          \"uncertainty\": [\n            \"A chart/strategy match does not establish future profitability.\",\n            \"Simulation uses stored last prices, not executable bid/ask quotes.\"\n          ]\n        },\n        \"current_validity\": {\n          \"valid\": true,\n          \"reasons\": [],\n          \"checked_at\": \"2026-12-05T22:35:21.080246+00:00\",\n          \"expires_at\": \"2026-12-05T22:36:20.845012Z\"\n        },\n        \"execution\": {\n          \"enabled\": false,\n          \"status\": \"not_submitted\",\n          \"blocking_reasons\": [\n            \"feature_1_advisory_only\",\n            \"market_not_open\",\n            \"source_stale_or_unknown\",\n            \"live_receipt_unverified\",\n            \"constructed_feed\"\n          ],\n          \"source_age_seconds\": 2275341.095428,\n          \"account_unchanged\": true\n        },\n        \"audit\": {\n          \"schema_version\": 2,\n          \"strategy_version\": \"sma-long-only-v1\",\n          \"latency_ms\": 121,\n          \"provider_calls\": 2,\n          \"analyst_usage\": null,\n          \"reviewer_usage\": null\n        }\n      }\n    },\n    \"analyst_error\": null,\n    \"reviewer_error\": null,\n    \"assessment_passed\": true,\n    \"analyst_status\": \"completed\",\n    \"reviewer_status\": \"completed\",\n    \"assessment_status\": \"passed\",\n    \"explanation\": {\n      \"summary\": \"Buy supported by the completed-candle strategy and reviewer checks.\",\n      \"evidence\": [\n        \"AAPL 1m through 2026-11-09T14:33:00Z UTC.\",\n        \"Fast SMA 9.000000 → 13.000000; slow SMA 10.500000 → 11.000000. Crossover: upward.\",\n        \"Strategy account v1: $100000.00 available, 0 shares; configured entry 1 shares costs an estimated $13.00.\"\n      ],\n      \"reasons\": [],\n      \"basis\": \"Application explanation from recorded facts and checks; not hidden model reasoning.\",\n      \"uncertainty\": [\n        \"A chart/strategy match does not establish future profitability.\",\n        \"Simulation uses stored last prices, not executable bid/ask quotes.\"\n      ]\n    },\n    \"current_validity\": {\n      \"valid\": true,\n      \"reasons\": [],\n      \"checked_at\": \"2026-12-05T22:35:21.080246+00:00\",\n      \"expires_at\": \"2026-12-05T22:36:20.845012Z\"\n    },\n    \"execution\": {\n      \"enabled\": false,\n      \"status\": \"not_submitted\",\n      \"blocking_reasons\": [\n        \"feature_1_advisory_only\",\n        \"market_not_open\",\n        \"source_stale_or_unknown\",\n        \"live_receipt_unverified\",\n        \"constructed_feed\"\n      ],\n      \"source_age_seconds\": 2275341.095428,\n      \"account_unchanged\": true\n    },\n    \"audit\": {\n      \"schema_version\": 2,\n      \"strategy_version\": \"sma-long-only-v1\",\n      \"latency_ms\": 121,\n      \"provider_calls\": 2,\n      \"analyst_usage\": null,\n      \"reviewer_usage\": null\n    },\n    \"request_id\": \"snap_499f744a8606496ca658acfa35625628\"\n  },\n  \"previous_assessment\": null\n}",
+    "result": {
+      "status": "ok",
+      "data_mode": "live",
+      "ticker": "AAPL",
+      "interval": "1m",
+      "chart_time": "2026-11-09T14:33:00Z",
+      "snapshot_id": "snap_499f744a8606496ca658acfa35625628",
+      "choice": "buy",
+      "probability": 0.91,
+      "python_crossover": "upward",
+      "reviewer_verdict": "accept",
+      "eligible_for_automation": false,
+      "assessment_passed": true,
+      "capture_url": "/api/decisions/dec_db74f45e4f1d47eba994803eaab76c32/capture",
+      "decision": {
+        "decision_id": "dec_db74f45e4f1d47eba994803eaab76c32",
+        "snapshot": {
+          "account_context": "Actual backend-owned Strategy paper account at assessment time; private page account excluded. Advisory only.",
+          "account_fingerprint": "2797f83a16d1773f78b8e2d86a115e51b94906656bbe3f1b519dafced64f54d4",
+          "candles": [
+            {
+              "close": 10,
+              "high": 11,
+              "low": 9,
+              "open": 9,
+              "timestamp": "2026-11-09T14:30:00Z",
+              "volume": 100
+            },
+            {
+              "close": 12,
+              "high": 13,
+              "low": 10,
+              "open": 10,
+              "timestamp": "2026-11-09T14:31:00Z",
+              "volume": 100
+            },
+            {
+              "close": 9,
+              "high": 12,
+              "low": 8,
+              "open": 12,
+              "timestamp": "2026-11-09T14:32:00Z",
+              "volume": 100
+            },
+            {
+              "close": 13,
+              "high": 14,
+              "low": 8,
+              "open": 9,
+              "timestamp": "2026-11-09T14:33:00Z",
+              "volume": 100
+            }
+          ],
+          "chart_range": {
+            "candles": 4,
+            "end": "2026-11-09T14:33:00Z",
+            "start": "2026-11-09T14:30:00Z"
+          },
+          "completion": [
+            {
+              "available_minutes": 1,
+              "coverage_complete": true,
+              "expected_minutes": 1,
+              "interval_ended": true,
+              "session": "2026-11-09",
+              "session_close": "2026-11-09T21:00:00Z",
+              "session_open": "2026-11-09T14:30:00Z",
+              "timestamp": "2026-11-09T14:30:00Z",
+              "volume_known": true
+            },
+            {
+              "available_minutes": 1,
+              "coverage_complete": true,
+              "expected_minutes": 1,
+              "interval_ended": true,
+              "session": "2026-11-09",
+              "session_close": "2026-11-09T21:00:00Z",
+              "session_open": "2026-11-09T14:30:00Z",
+              "timestamp": "2026-11-09T14:31:00Z",
+              "volume_known": true
+            },
+            {
+              "available_minutes": 1,
+              "coverage_complete": true,
+              "expected_minutes": 1,
+              "interval_ended": true,
+              "session": "2026-11-09",
+              "session_close": "2026-11-09T21:00:00Z",
+              "session_open": "2026-11-09T14:30:00Z",
+              "timestamp": "2026-11-09T14:32:00Z",
+              "volume_known": true
+            },
+            {
+              "available_minutes": 1,
+              "coverage_complete": true,
+              "expected_minutes": 1,
+              "interval_ended": true,
+              "session": "2026-11-09",
+              "session_close": "2026-11-09T21:00:00Z",
+              "session_open": "2026-11-09T14:30:00Z",
+              "timestamp": "2026-11-09T14:33:00Z",
+              "volume_known": true
+            }
+          ],
+          "created_at": "2026-12-05T22:35:20.845012Z",
+          "cutoff": "2026-11-09T14:33:00Z",
+          "data_mode": "live",
+          "evidence_hash": "827813d130800923f0440520901b8651fe283e64e4d12b230bf8a0fb159fbf9b",
+          "evidence_hash_version": 2,
+          "expires_at": "2026-12-05T22:36:20.845012Z",
+          "indicators": [
+            {
+              "created_at_utc": "2026-12-05T22:34:56.300209Z",
+              "indicator_id": 1,
+              "name": "Fast SMA",
+              "settings": {
+                "window": 1
+              },
+              "symbol": "AAPL",
+              "timeframe": "1m",
+              "type": "sma",
+              "units": "price",
+              "values": [
+                {
+                  "timestamp": "2026-11-09T14:30:00Z",
+                  "value": 10
+                },
+                {
+                  "timestamp": "2026-11-09T14:31:00Z",
+                  "value": 12
+                },
+                {
+                  "timestamp": "2026-11-09T14:32:00Z",
+                  "value": 9
+                },
+                {
+                  "timestamp": "2026-11-09T14:33:00Z",
+                  "value": 13
+                }
+              ]
+            },
+            {
+              "created_at_utc": "2026-12-05T22:34:58.180088Z",
+              "indicator_id": 2,
+              "name": "Slow SMA",
+              "settings": {
+                "window": 2
+              },
+              "symbol": "AAPL",
+              "timeframe": "1m",
+              "type": "sma",
+              "units": "price",
+              "values": [
+                {
+                  "timestamp": "2026-11-09T14:30:00Z",
+                  "value": null
+                },
+                {
+                  "timestamp": "2026-11-09T14:31:00Z",
+                  "value": 11
+                },
+                {
+                  "timestamp": "2026-11-09T14:32:00Z",
+                  "value": 10.5
+                },
+                {
+                  "timestamp": "2026-11-09T14:33:00Z",
+                  "value": 11
+                }
+              ]
+            }
+          ],
+          "interval": "1m",
+          "market_context": {
+            "daily_watermark": null,
+            "data_kind": "test",
+            "feed_status": "unknown",
+            "interval_watermark": null,
+            "latest_receipt_time": null,
+            "latest_source_time": "2026-11-09T14:33:00Z",
+            "market": {
+              "label": "Market closed",
+              "next_open": "2026-12-07T14:30:00Z",
+              "session_close": "2026-12-04T21:00:00Z",
+              "session_open": "2026-12-04T14:30:00Z",
+              "status": "closed",
+              "timezone": "America/New_York"
+            },
+            "source": "TEST DATA CSV development fixture",
+            "watermark": null
+          },
+          "paper_position": {
+            "account_id": "strategy_ff6cbb10ec274509a68ffc51772e422e",
+            "average_cost": null,
+            "cash": 100000,
+            "order_count": 0,
+            "shares": 0
+          },
+          "purpose": "chat_context",
+          "python_crossover": {
+            "available": true,
+            "current": {
+              "fast": 13,
+              "slow": 11,
+              "timestamp": "2026-11-09T14:33:00Z"
+            },
+            "fast": "Fast SMA",
+            "previous": {
+              "fast": 9,
+              "slow": 10.5,
+              "timestamp": "2026-11-09T14:32:00Z"
+            },
+            "signal": "upward",
+            "slow": "Slow SMA"
+          },
+          "quantity": 1,
+          "readiness": {
+            "code": "ready",
+            "message": "SMA evidence is ready for assessment.",
+            "ready": true
+          },
+          "schema_version": 2,
+          "sma_pair": {
+            "fast_id": 1,
+            "slow_id": 2
+          },
+          "snapshot_id": "snap_499f744a8606496ca658acfa35625628",
+          "strategy_account": {
+            "account_id": "strategy_ff6cbb10ec274509a68ffc51772e422e",
+            "average_cost": null,
+            "buying_power_cents": 10000000,
+            "cash": 100000,
+            "cash_cents": 10000000,
+            "cost_basis_cents": 0,
+            "execution_enabled": false,
+            "max_order_shares": 100,
+            "max_position_shares": 1000,
+            "name": "Strategy paper account",
+            "observed_at": "2026-12-05T22:35:20.844572Z",
+            "order_count": 0,
+            "pending_orders": [],
+            "realized_pnl_cents": 0,
+            "reserved_cash_cents": 0,
+            "shares": 0,
+            "state_updated_at": "2026-12-05T22:35:04.786901Z",
+            "symbol": "AAPL",
+            "version": 1
+          },
+          "strategy_version": "sma-long-only-v1",
+          "symbol": "AAPL"
+        },
+        "questions": [
+          {
+            "type": "choice",
+            "name": "action",
+            "instructions": "Which action fits this paper position and the strategy rules? Buy adds shares, sell reduces the position, hold keeps an open position, wait stays flat, and close exits the entire position.",
+            "choices": [
+              {
+                "value": "buy",
+                "description": "Add whole shares."
+              },
+              {
+                "value": "sell",
+                "description": "Reduce an open long position."
+              },
+              {
+                "value": "hold",
+                "description": "Keep an open position unchanged."
+              },
+              {
+                "value": "wait",
+                "description": "Stay flat with no position."
+              },
+              {
+                "value": "close",
+                "description": "Exit the entire open position."
+              }
+            ]
+          },
+          {
+            "type": "choice",
+            "name": "crossover",
+            "instructions": "At the selected candle, is an upward crossover, a downward crossover, or no crossover visible? Choose unreadable if the image cannot be assessed.",
+            "choices": [
+              {
+                "value": "upward",
+                "description": "Fast SMA crossed above slow SMA."
+              },
+              {
+                "value": "downward",
+                "description": "Fast SMA crossed below slow SMA."
+              },
+              {
+                "value": "none",
+                "description": "No crossover is visible at the cutoff."
+              },
+              {
+                "value": "unreadable",
+                "description": "The chart cannot be read reliably."
+              }
+            ]
+          },
+          {
+            "type": "choice",
+            "name": "evidence",
+            "instructions": "Is the visible chart sufficient to assess the signal at the cutoff?",
+            "choices": [
+              {
+                "value": "sufficient",
+                "description": "The visible chart is sufficient."
+              },
+              {
+                "value": "insufficient",
+                "description": "More visible history or detail is needed."
+              },
+              {
+                "value": "unreadable",
+                "description": "The image cannot be read."
+              }
+            ]
+          }
+        ],
+        "answers": [
+          {
+            "name": "action",
+            "choice": "buy",
+            "type": "choice",
+            "probability": 0.91
+          },
+          {
+            "name": "crossover",
+            "choice": "upward",
+            "type": "choice"
+          },
+          {
+            "name": "evidence",
+            "choice": "sufficient",
+            "type": "choice"
+          }
+        ],
+        "provider": "test",
+        "model": "smoke-model",
+        "image": {
+          "mime_type": "image/png",
+          "width": 872,
+          "height": 576,
+          "sha256": "d339d5e78cb70f6a3402384f5cb999af27bbb43c194efb8e1b1d9772ccfcd93f"
+        },
+        "capture_url": "/api/decisions/dec_db74f45e4f1d47eba994803eaab76c32/capture",
+        "eligible_for_automation": false,
+        "eligibility_reasons": [],
+        "paper_orders_unchanged": true,
+        "reviewer_model": "smoke-model",
+        "review_questions": [
+          {
+            "type": "choice",
+            "name": "verdict",
+            "instructions": "Review the analyst's actual action and chart answers against the frozen snapshot and backend facts. Accept only when the image supports the signal, the action follows the simple SMA strategy, and the paper account can support the full configured quantity when buying. Use the supplied risk limits.",
+            "choices": [
+              {
+                "value": "accept",
+                "description": "Proposal is supported."
+              },
+              {
+                "value": "reject_insufficient_cash",
+                "description": "Cannot afford the configured entry."
+              },
+              {
+                "value": "reject_unsupported_signal",
+                "description": "Signal or action is unsupported."
+              },
+              {
+                "value": "reject_insufficient_evidence",
+                "description": "Chart evidence is inadequate."
+              },
+              {
+                "value": "reject_other",
+                "description": "Another issue prevents acceptance."
+              }
+            ]
+          }
+        ],
+        "reviewer_answers": [
+          {
+            "type": "choice",
+            "name": "verdict",
+            "choice": "accept"
+          }
+        ],
+        "final_check": {
+          "action": "buy",
+          "reviewer_verdict": "accept",
+          "facts": {
+            "symbol": "AAPL",
+            "cutoff": "2026-11-09T14:33:00Z",
+            "price": 13,
+            "cash": 100000,
+            "shares": 0,
+            "one_share_affordable": true,
+            "quantity": 1,
+            "estimated_cost_cents": 1300,
+            "buying_power_cents": 10000000,
+            "full_quantity_affordable": true,
+            "max_order_shares": 100,
+            "max_position_shares": 1000,
+            "pending_orders": [],
+            "python_crossover": {
+              "available": true,
+              "current": {
+                "fast": 13,
+                "slow": 11,
+                "timestamp": "2026-11-09T14:33:00Z"
+              },
+              "fast": "Fast SMA",
+              "previous": {
+                "fast": 9,
+                "slow": 10.5,
+                "timestamp": "2026-11-09T14:32:00Z"
+              },
+              "signal": "upward",
+              "slow": "Slow SMA"
+            }
+          },
+          "estimated_effect": {
+            "applied": false,
+            "quantity": 1,
+            "cash_before_cents": 10000000,
+            "shares_before": 0,
+            "cash_after_cents": 9998700,
+            "shares_after": 1
+          },
+          "rules_passed": true,
+          "passed": true,
+          "assessment": {
+            "assessment_passed": true,
+            "analyst_status": "completed",
+            "reviewer_status": "completed",
+            "assessment_status": "passed",
+            "explanation": {
+              "summary": "Buy supported by the completed-candle strategy and reviewer checks.",
+              "evidence": [
+                "AAPL 1m through 2026-11-09T14:33:00Z UTC.",
+                "Fast SMA 9.000000 → 13.000000; slow SMA 10.500000 → 11.000000. Crossover: upward.",
+                "Strategy account v1: $100000.00 available, 0 shares; configured entry 1 shares costs an estimated $13.00."
+              ],
+              "reasons": [],
+              "basis": "Application explanation from recorded facts and checks; not hidden model reasoning.",
+              "uncertainty": [
+                "A chart/strategy match does not establish future profitability.",
+                "Simulation uses stored last prices, not executable bid/ask quotes."
+              ]
+            },
+            "current_validity": {
+              "valid": true,
+              "reasons": [],
+              "checked_at": "2026-12-05T22:35:21.080246+00:00",
+              "expires_at": "2026-12-05T22:36:20.845012Z"
+            },
+            "execution": {
+              "enabled": false,
+              "status": "not_submitted",
+              "blocking_reasons": [
+                "feature_1_advisory_only",
+                "market_not_open",
+                "source_stale_or_unknown",
+                "live_receipt_unverified",
+                "constructed_feed"
+              ],
+              "source_age_seconds": 2275341.095428,
+              "account_unchanged": true
+            },
+            "audit": {
+              "schema_version": 2,
+              "strategy_version": "sma-long-only-v1",
+              "latency_ms": 121,
+              "provider_calls": 2,
+              "analyst_usage": null,
+              "reviewer_usage": null
+            }
+          }
+        },
+        "analyst_error": null,
+        "reviewer_error": null,
+        "assessment_passed": true,
+        "analyst_status": "completed",
+        "reviewer_status": "completed",
+        "assessment_status": "passed",
+        "explanation": {
+          "summary": "Buy supported by the completed-candle strategy and reviewer checks.",
+          "evidence": [
+            "AAPL 1m through 2026-11-09T14:33:00Z UTC.",
+            "Fast SMA 9.000000 → 13.000000; slow SMA 10.500000 → 11.000000. Crossover: upward.",
+            "Strategy account v1: $100000.00 available, 0 shares; configured entry 1 shares costs an estimated $13.00."
+          ],
+          "reasons": [],
+          "basis": "Application explanation from recorded facts and checks; not hidden model reasoning.",
+          "uncertainty": [
+            "A chart/strategy match does not establish future profitability.",
+            "Simulation uses stored last prices, not executable bid/ask quotes."
+          ]
+        },
+        "current_validity": {
+          "valid": true,
+          "reasons": [],
+          "checked_at": "2026-12-05T22:35:21.080246+00:00",
+          "expires_at": "2026-12-05T22:36:20.845012Z"
+        },
+        "execution": {
+          "enabled": false,
+          "status": "not_submitted",
+          "blocking_reasons": [
+            "feature_1_advisory_only",
+            "market_not_open",
+            "source_stale_or_unknown",
+            "live_receipt_unverified",
+            "constructed_feed"
+          ],
+          "source_age_seconds": 2275341.095428,
+          "account_unchanged": true
+        },
+        "audit": {
+          "schema_version": 2,
+          "strategy_version": "sma-long-only-v1",
+          "latency_ms": 121,
+          "provider_calls": 2,
+          "analyst_usage": null,
+          "reviewer_usage": null
+        },
+        "request_id": "snap_499f744a8606496ca658acfa35625628"
+      },
+      "previous_assessment": null
+    }
+  }
+]

@@ -1,0 +1,75 @@
+{
+  "provenance": "Constructed prices stored as native SQLite REAL; CSV source disabled.",
+  "provider": "Offline model stub",
+  "production_unchanged": true,
+  "setup_checks": {
+    "no_pair": "422; analyst/reviewer not_run; button disabled",
+    "wrong_timeframe": "disabled",
+    "warmup": "disabled",
+    "model_calls": 0
+  },
+  "decision_id": "dec_33d45ae5eea140b083df3a5ed4e2213b",
+  "request_id": "7c3bd70d-f263-4c08-a221-23f4add30beb",
+  "model": "smoke-model",
+  "reviewer_model": "smoke-model",
+  "answers": [
+    {
+      "choice": "wait",
+      "name": "action",
+      "probability": 0.82,
+      "type": "choice"
+    },
+    {
+      "choice": "none",
+      "name": "crossover",
+      "type": "choice"
+    },
+    {
+      "choice": "sufficient",
+      "name": "evidence",
+      "type": "choice"
+    }
+  ],
+  "review": [
+    {
+      "choice": "accept",
+      "name": "verdict",
+      "type": "choice"
+    }
+  ],
+  "analyst_status": "completed",
+  "reviewer_status": "completed",
+  "assessment_status": "passed",
+  "current_validity": {
+    "valid": true,
+    "reasons": [],
+    "checked_at": "2026-12-05T23:53:08.211007+00:00",
+    "expires_at": "2026-12-05T23:54:06.862090Z"
+  },
+  "explanation": {
+    "basis": "Application explanation from recorded facts and checks; not hidden model reasoning.",
+    "evidence": [
+      "AAPL 1m through 2026-11-13T20:59:00Z UTC.",
+      "Fast SMA 10.500000 → 10.500000; slow SMA 10.500000 → 10.500000. Crossover: none.",
+      "Strategy account v1: $100000.00 available, 0 shares; configured entry 1 shares costs an estimated $9.00.",
+      "No entry is proposed; remain flat."
+    ],
+    "reasons": [],
+    "summary": "Wait supported by the completed-candle strategy and reviewer checks.",
+    "uncertainty": [
+      "A chart/strategy match does not establish future profitability.",
+      "Simulation uses stored last prices, not executable bid/ask quotes."
+    ]
+  },
+  "numeric_fingerprint_version": 2,
+  "ui_sqlite_answers_match": true,
+  "decoded_png_hash_matches": true,
+  "strategy_account": {
+    "cash": 100000,
+    "shares": 0,
+    "version": 1,
+    "unchanged": true
+  },
+  "orders_added": 0,
+  "fills_added": 0
+}

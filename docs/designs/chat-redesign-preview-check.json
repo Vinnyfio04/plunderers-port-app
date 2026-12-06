@@ -1,0 +1,13 @@
+{
+  "kind": "isolated design preview, not application acceptance",
+  "checks": "PASS",
+  "panels": 2,
+  "desktop_width": 1360,
+  "mobile_width": 390,
+  "no_horizontal_overflow": true,
+  "suggestions_fill_and_focus": true,
+  "voice_preview_toggle_and_end": true,
+  "external_network_requests": 0,
+  "microphone_access": false,
+  "production_application_changes": false
+}
