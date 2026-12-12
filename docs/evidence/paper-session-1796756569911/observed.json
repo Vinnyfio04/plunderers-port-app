@@ -1,0 +1,28 @@
+{
+  "provenance": "Constructed CSV/model fixtures, isolated SQLite; not live Yahoo evidence.",
+  "sequence": [
+    "Buy 4 @9: 99964 cash",
+    "Buy 2 @13: 99938 cash, average 10.3333333333",
+    "Sell 1 @13: 99951 cash, average 10.334 after cent basis rounding",
+    "Sell 5 @13: 100016 cash, flat"
+  ],
+  "storage": "Browser storage and archived ledger unchanged; reload reset to 100000/flat/empty.",
+  "checked": [
+    "invalid quantities",
+    "overspending",
+    "overselling",
+    "double click",
+    "network failure",
+    "latest price vs inspected candle",
+    "painted entry label",
+    "average/partial/full close",
+    "capture privacy",
+    "advisory isolation",
+    "Replay read only",
+    "ticker switch",
+    "missing quote/recovery",
+    "mobile",
+    "reload"
+  ],
+  "mismatches": []
+}

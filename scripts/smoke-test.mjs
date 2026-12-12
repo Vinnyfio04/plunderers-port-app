@@ -32,6 +32,7 @@ const captures = path.join(runDir, 'captures')
 const chromeProfile = path.join(runDir, 'chrome-profile')
 const execFileAsync = promisify(execFile)
 const decisionsOnly = process.argv.includes('--decisions-only')
+const formingAnalysisOnly = process.argv.includes('--forming-analysis-only')
 const botOnly = process.argv.includes('--bot-only')
 const voiceOnly = process.argv.includes('--voice-only')
 const liveVoice = voiceOnly && process.argv.includes('--live-voice')
@@ -49,7 +50,7 @@ const chartOnly = process.argv.includes('--chart-only')
 const runningChart = process.argv.includes('--running-chart')
 const historyOnly = process.argv.includes('--history-only')
 const paperOnly = process.argv.includes('--paper-only')
-const focused = voiceOnly || botOnly || indicatorsOnly || runningChart || chartOnly || sqliteDecisionsOnly || historyOnly || paperOnly || decisionsOnly || intervalsOnly || chatOnly || chatComparisonOnly || strategyOnly || backtestsOnly || layoutOnly
+const focused = formingAnalysisOnly || voiceOnly || botOnly || indicatorsOnly || runningChart || chartOnly || sqliteDecisionsOnly || historyOnly || paperOnly || decisionsOnly || intervalsOnly || chatOnly || chatComparisonOnly || strategyOnly || backtestsOnly || layoutOnly
 const liveModel = (decisionsOnly || sqliteDecisionsOnly) && process.argv.includes('--live-model')
 const started = []
 // Preserve the fixture's declared arrival order under concurrent stress sends.
@@ -300,6 +301,13 @@ async function fill(selector, text) {
 async function clickButton(label) {
   const expression = `[...document.querySelectorAll('button')].find(item=>item.textContent.trim() === ${JSON.stringify(label)})`
   await revealWorkspace(expression)
+  if (label === 'Apply strategy preview') {
+    const info = `document.querySelector('[data-feature-help="sma-strategy"] .feature-info-toggle')`
+    if (await evaluate(`${info}?.getAttribute('aria-expanded')==='true'`)) {
+      await clickVisible(info, 'close strategy information before Apply')
+      await waitFor(()=>evaluate(`!document.querySelector('#feature-help-sma-strategy')`),'strategy information closed before Apply')
+    }
+  }
   await clickVisible(expression, `enabled button ${label}`)
 }
 
@@ -335,6 +343,14 @@ async function clickVisible(expression, label) {
 }
 
 async function waitText(selector, expected, timeout = 15000) {
+  // Preview details now live in the existing user-operated information control.
+  if (/^\[data-testid="strategy-(pair|signal|action|markers)"\]$/.test(selector)) {
+    const toggle = `document.querySelector('[data-feature-help="sma-strategy"] .feature-info-toggle')`
+    await revealWorkspace(toggle)
+    if (!await evaluate(`${toggle}.getAttribute('aria-expanded')==='true'`)) {
+      await clickVisible(toggle, 'strategy information')
+    }
+  }
   return waitFor(async () => {
     const seen = await value(selector)
     return seen?.includes(expected) ? seen : false
@@ -557,6 +573,10 @@ async function main() {
     log('PASS focused interval loading and live continuity; no model calls, benchmark or automation regression')
     return
   }
+  if (formingAnalysisOnly) {
+    await formingAnalysisChecks(providerHarness)
+    return
+  }
   if (decisionsOnly) {
     await chartAnalysisChecks(providerHarness)
     log(`PASS focused ${liveModel ? 'LIVE model' : 'offline'} chart analysis; unrelated replay, automation and scale regressions not run`)
@@ -635,8 +655,22 @@ async function main() {
 }
 
 async function strategyChecks(harness) {
+  // Retain the actual native socket so a labeled constructed update can exercise
+  // the normal candle listener without a real market feed or provider request.
+  await evaluate(`window.__strategyListen=WebSocket.prototype.addEventListener;
+    WebSocket.prototype.addEventListener=function(type,...args){
+      if(type==='message' && this.url.includes('/ws/candles'))window.__strategySocket=this;
+      return window.__strategyListen.call(this,type,...args);
+    }`)
   await evaluate(`window.__signalFetch=window.fetch;window.fetch=async(...args)=>{
     const response=await window.__signalFetch(...args);
+    // CSV fixtures disable live transport. Enable only the frontend connection
+    // branch so its real listener can receive our explicitly constructed event.
+    // The backend remains offline and closes the native connection normally.
+    if(String(args[0]).includes('/api/history?')){
+      const history=await response.clone().json();
+      return new Response(JSON.stringify({...history,live_feed_enabled:true}),{status:response.status,headers:response.headers});
+    }
     if(String(args[0]).includes('/api/strategy-signals') && response.ok){
       window.__signalBody=JSON.parse(args[1].body);window.__signalResult=await response.clone().json();
     }
@@ -658,10 +692,17 @@ async function strategyChecks(harness) {
   await waitText('[data-testid="strategy-action"]','Strategy preview: wait')
   await waitText('[data-testid="strategy-markers"]','markers: 1')
   await waitFor(async()=>evaluate(`window.__strategyLabels.includes('SMA downward')`),'painted downward chart marker')
+  const strategyInfo = `document.querySelector('[data-feature-help="sma-strategy"] .feature-info-toggle')`
+  await clickVisible(strategyInfo, 'close strategy information')
+  await waitFor(()=>evaluate(`!document.querySelector('#feature-help-sma-strategy')`),'strategy information closed before compact measurement')
+  await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+  const compactHeight = await evaluate(`document.querySelector('.strategy-panel').getBoundingClientRect().height`)
+  assert.equal(await evaluate(`document.querySelector('.strategy-panel').lastElementChild.matches('.strategy-form') && !document.querySelector('[data-testid="strategy-pair"]')`),true,'preview details are absent from the normal panel')
   await fill('[aria-label="Fast SMA"]',ids['Strategy slow'])
   await fill('[aria-label="Slow SMA"]',ids['Strategy fast'])
   await clickButton('Apply strategy preview')
   await waitText('[data-testid="strategy-error"]','Fast SMA length must be smaller')
+  assert.equal(await evaluate(`Boolean(document.querySelector('.strategy-form [data-testid="strategy-error"]')) && document.querySelector('.strategy-form').lastElementChild.textContent==='Apply strategy preview'`),true,'invalid setup stays visible above Apply')
   await waitText('[data-testid="strategy-pair"]','Strategy fast (1) / Strategy slow (2)')
   await fill('[aria-label="Fast SMA"]',ids['Strategy fast'])
   await fill('[aria-label="Slow SMA"]',ids['Strategy slow'])
@@ -669,6 +710,10 @@ async function strategyChecks(harness) {
   await appendCandle(33,13)
   await clickButton('Latest · UTC')
   await waitText('[data-testid="detail-close"]','13')
+  await waitFor(()=>evaluate(`window.__signalResult?.points?.at(-1)?.signal==='upward'`),'updated completed-candle crossover')
+  await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+  const updatedCompactHeight = await evaluate(`document.querySelector('.strategy-panel').getBoundingClientRect().height`)
+  assert.ok(Math.abs(updatedCompactHeight-compactHeight)<1,`new candle/signal does not change compact strategy panel height (${compactHeight} → ${updatedCompactHeight})`)
   await waitText('[data-testid="strategy-signal"]','crossover upward')
   await waitText('[data-testid="strategy-action"]','buy 2 shares')
   const agreement=await evaluate(`(async()=>{
@@ -698,9 +743,52 @@ async function strategyChecks(harness) {
   await waitText('[data-testid="strategy-action"]','buy 2 shares')
   const evidence=path.join(evidenceRoot,`sma-strategy-step2-${Date.now()}`)
   await fs.mkdir(evidence,{recursive:true})
+  await clickVisible(strategyInfo, 'close strategy information for compact view')
+  await waitFor(()=>evaluate(`!document.querySelector('#feature-help-sma-strategy')`),'strategy information closed for screenshot')
+  assert.equal(await evaluate(`Boolean(document.querySelector('[data-testid="strategy-pair"]'))`),false)
   await evaluate(`document.querySelector('.strategy-panel').scrollIntoView({block:'start'});window.scrollTo(0,0)`)
   const shot=await pageCdp.send('Page.captureScreenshot',{format:'png'})
   await fs.writeFile(path.join(evidence,'strategy-preview.png'),Buffer.from(shot.data,'base64'))
+  await evaluate(`window.__refreshFetch=window.fetch;window.__refreshReleases=[];
+    window.fetch=async(...args)=>{
+      const response=await window.__refreshFetch(...args);
+      if(String(args[0]).includes('/api/strategy-signals'))await new Promise(resolve=>window.__refreshReleases.push(resolve));
+      return response;
+    };
+    window.__markerCounts=[];
+    window.__markerObserver=new MutationObserver(records=>{
+      for(const record of records)window.__markerCounts.push(Number(record.oldValue));
+      window.__markerCounts.push(Number(document.querySelector('[data-testid="market-chart"]').dataset.strategyMarkerCount));
+    });
+    window.__markerObserver.observe(document.querySelector('[data-testid="market-chart"]'),{
+      attributes:true,attributeFilter:['data-strategy-marker-count'],attributeOldValue:true
+    });
+    window.__refreshLines=document.querySelector('[data-testid="market-chart"]').dataset.indicatorIds;
+    window.__dispatchStrategyUpdate=()=>window.__strategySocket.dispatchEvent(new MessageEvent('message',{
+      data:JSON.stringify({type:'candle',symbol:'AAPL',interval:'1m',source:'TEST DATA: constructed CSV candle update',
+        feed_status:'disabled',candle:window.__signalBody.candles.at(-1),completion:window.__signalBody.status.at(-1)})
+    }));
+    window.__dispatchStrategyUpdate()`)
+  await waitFor(()=>evaluate(`window.__refreshReleases.length>0`),'same-chart refresh response held')
+  await waitText('[data-testid="strategy-action"]','Waiting for shared Python signals')
+  await waitText('[data-testid="strategy-markers"]','Last verified markers')
+  assert.equal(await evaluate(`document.querySelector('[data-testid="market-chart"]').dataset.strategyMarkerCount`),'2','last verified arrows remain rendered while fresh signals are pending')
+  assert.equal(await evaluate(`document.querySelector('[data-testid="market-chart"]').dataset.indicatorIds===window.__refreshLines`),true,'SMA lines remain selected through the update')
+  await evaluate(`window.fetch=window.__refreshFetch;window.__refreshReleases.forEach(resolve=>resolve())`)
+  await waitText('[data-testid="strategy-action"]','buy 2 shares')
+  assert.equal(await evaluate(`window.__markerCounts.includes(0)`),false,'no intermediate frame clears the marker renderer during a same-chart refresh')
+  await evaluate(`window.fetch=async(...args)=>{
+    if(String(args[0]).includes('/api/strategy-signals'))return new Response(JSON.stringify({detail:'Constructed signal outage'}),{status:503,headers:{'Content-Type':'application/json'}});
+    return window.__refreshFetch(...args);
+  };window.__dispatchStrategyUpdate()`)
+  await waitText('[data-testid="strategy-action"]','Constructed signal outage')
+  assert.equal(await evaluate(`document.querySelector('[data-testid="market-chart"]').dataset.strategyMarkerCount`),'2','failed refresh preserves historical arrows, not an action')
+  await evaluate(`window.fetch=window.__refreshFetch;window.__dispatchStrategyUpdate()`)
+  await waitText('[data-testid="strategy-action"]','buy 2 shares')
+  const continuity=await evaluate(`({counts:window.__markerCounts,rendered:Number(document.querySelector('[data-testid="market-chart"]').dataset.strategyMarkerCount),lines:window.__refreshLines,source:'Constructed native WebSocket candle event from CSV fixture; not Yahoo evidence'})`)
+  assert.equal(continuity.counts.includes(0),false)
+  await fs.writeFile(path.join(evidence,'marker-refresh.json'),JSON.stringify(continuity,null,2))
+  await evaluate(`window.__markerObserver.disconnect();WebSocket.prototype.addEventListener=window.__strategyListen`)
   await evaluate(`window.__lateSignalFetch=window.fetch;window.fetch=async(...args)=>{
     const response=await window.__lateSignalFetch(...args);
     if(String(args[0]).includes('/api/strategy-signals'))await new Promise(resolve=>window.__releaseSignal=resolve);
@@ -713,6 +801,7 @@ async function strategyChecks(harness) {
   await evaluate(`window.fetch=window.__lateSignalFetch;window.__releaseSignal()`)
   await waitText('[data-testid="strategy-pair"]','No valid strategy pair')
   await waitText('[data-testid="strategy-markers"]','markers: 0')
+  assert.equal(await evaluate(`document.querySelector('[data-testid="market-chart"]').dataset.strategyMarkerCount`),'0','switching intervals clears the renderer and discards late old responses')
   await evaluate(`window.__strategyCanvas=document.querySelector('[data-testid="market-chart"] canvas')`)
   await fill('[aria-label="Select dashboard mode"]','replay')
   await waitFor(async()=>evaluate(`Boolean(document.querySelector('[aria-label="Replay start UTC"]')?.value)`),'Replay selection loaded')
@@ -751,7 +840,7 @@ async function chatComparisonChecks(harness) {
   await seedIndicatorFixtures({evaluate,clickButton,waitFor,waitText},[['Fast SMA',1],['Slow SMA',2]])
   await send('What does WAIT mean in this app?',1)
   assert.equal(harness.requests.length,0)
-  assert.ok((await lastText()).includes('Wait requires a flat position without an upward crossover'))
+  assert.match(await lastText(), /wait.*no shares.*no upward crossover/i)
   await screenshot('01-wait-rule')
 
   await send("Run the decision on the chart I'm looking at. What do you recommend?",2)
@@ -818,7 +907,7 @@ async function chatChecks(harness) {
   assert.equal(await assistantCount(),0,'choosing a suggestion does not send it')
   await clickButton('Send')
   await waitFor(async()=>(await assistantCount())===1,'manually sent suggested question',30000)
-  assert.ok((await lastAssistant()).includes('Decision rules:'), 'rule explanation is visible')
+  assert.match(await evaluate(`[...document.querySelectorAll('[data-testid="chat-assistant-message"]')].at(-1).querySelector('p').textContent`), /crossover.*checks/i, 'relevant strategy explanation is visible')
   assert.ok((await lastTools()).includes('explain_decision_rules'), 'rule tool and returned result are expandable')
   assert.ok(!(await lastTools()).includes('assess_current_chart'), 'rule question does not assess the chart')
   assert.equal(harness.requests.length, 0, 'rule explanation makes no decision-provider call')
@@ -901,10 +990,86 @@ async function chatChecks(harness) {
   await evaluate('window.fetch=window.__groundedFetch')
   await clickButton('Latest · UTC')
   await waitFor(()=>evaluate(`document.querySelectorAll('[aria-label="Inspect candle by UTC timestamp"] option').length>0`),'restored chart')
+  const decisionsBeforeQuestions = await decisionCount()
+  await send('What is the difference between holding and waiting?',(await assistantCount())+1)
+  const answerOnly = () => evaluate(`[...document.querySelectorAll('[data-testid="chat-assistant-message"]')].at(-1).querySelector('p').textContent`)
+  const holdWait = await answerOnly()
+  assert.match(holdWait,/hold.*already own shares/i)
+  assert.match(holdWait,/wait.*flat/i)
+  assert.ok(!holdWait.includes('Buy requires') && !holdWait.startsWith('Decision rules:'),'answer addresses the question without dumping the full rule block')
+  assert.ok(holdWait.includes('\n\n• Hold') && holdWait.includes('\n• Wait'),'beginner comparison uses plain bullet lines')
+  assert.equal(await evaluate(`[...document.querySelectorAll('[data-testid="chat-assistant-message"]')].at(-1).querySelector('.chat-answer') && getComputedStyle([...document.querySelectorAll('[data-testid="chat-assistant-message"]')].at(-1).querySelector('.chat-answer')).whiteSpace`),'pre-wrap','visible paragraphs and bullet line breaks are preserved')
+  await evaluate(`window.scrollTo(0,0);document.querySelector('#workspace-panel').scrollTop=0;document.querySelector('.chat-messages').scrollTop=document.querySelector('.chat-messages').scrollHeight`)
+  const plainBulletScreenshot=(await pageCdp.send('Page.captureScreenshot',{format:'png'})).data
+  assert.match(await lastTools(),/explain_decision_rules/)
+  // A constructed provider ignores the plain-text instruction. Clean only its
+  // displayed answer while keeping user input and tool evidence unchanged.
+  await evaluate(`window.__plainChatFetch=window.fetch;window.fetch=async(...args)=>{
+    const response=await window.__plainChatFetch(...args);if(String(args[0])!=='/api/chat')return response;
+    const payload=await response.json();payload.response='**Hold** means keeping shares.\\n\\n- **Wait** means owning no shares.\\n\\nExample: -$0.68; record dec_ab_cd. <img src=x onerror="window.__chatMarkupExecuted=true">';
+    return new Response(JSON.stringify(payload),{status:response.status,headers:response.headers});}`)
+  await send('Explain holding and waiting in **simple** language.',(await assistantCount())+1)
+  const cleanedAnswer=await answerOnly()
+  assert.ok(!cleanedAnswer.includes('**') && cleanedAnswer.includes('\n\n• Wait'),'legacy/provider emphasis is removed and Markdown bullets become plain bullets')
+  assert.ok(cleanedAnswer.includes('-$0.68') && cleanedAnswer.includes('dec_ab_cd'),'money and record identifiers are unchanged')
+  assert.equal(await evaluate(`Boolean(window.__chatMarkupExecuted || document.querySelector('.chat-answer img'))`),false,'assistant output stays escaped text')
+  assert.ok(await evaluate(`[...document.querySelectorAll('[data-testid="chat-user-message"]')].at(-1).textContent.includes('**simple**')`),'user wording remains untouched')
+  assert.match(await lastTools(),/explain_decision_rules/)
+  await evaluate('window.fetch=window.__plainChatFetch')
+  await send('Why does the fast average react faster than the slow average?',(await assistantCount())+1)
+  const fastSlow = await answerOnly()
+  assert.match(fastSlow,/fewer completed candles/i)
+  assert.notEqual(fastSlow,holdWait,'different questions receive different explanations')
+  assert.equal(await decisionCount(),decisionsBeforeQuestions,'educational questions do not create decisions')
+  assert.equal(harness.requests.length,modelCalls,'educational wording does not trigger vision calls')
   const folder=path.join(evidenceRoot,`chat-grounding-${Date.now()}`)
   await fs.mkdir(folder,{recursive:true})
-  await fs.writeFile(path.join(folder,'observed.json'),JSON.stringify({provenance:'Isolated constructed bot skip and deterministic SDK model',response:grounding,empty_chart_rule_passed:true,vision_calls:0},null,2))
+  await fs.writeFile(path.join(folder,'plain-bullets.png'),Buffer.from(plainBulletScreenshot,'base64'))
+  await fs.writeFile(path.join(folder,'observed.json'),JSON.stringify({provenance:'Isolated constructed bot skip and deterministic SDK model including tool-free response writer; constructed Markdown/HTML reply tests display cleanup only; no real-provider language-quality claim',response:grounding,hold_wait:holdWait,fast_slow:fastSlow,cleaned_answer:cleanedAnswer,user_text_preserved:true,html_escaped:true,empty_chart_rule_passed:true,vision_calls:0},null,2))
   log(`PASS grounded Chat: SQLite bot skip/current cash/source age, no-chart rules, no vision or trades. Evidence ${folder}`)
+}
+
+async function formingAnalysisChecks(harness) {
+  await seedIndicatorFixtures({evaluate,clickButton,waitFor,waitText},[['Fast SMA',1],['Slow SMA',2]])
+  // Frontend-only constructed forming bar; backend retains completed CSV history.
+  await evaluate(`window.__formingFetch=window.fetch;window.fetch=async(...args)=>{
+    const response=await window.__formingFetch(...args);
+    if(String(args[0]).includes('/api/history?') && new URL(args[0],location.href).searchParams.get('timeframe')==='1m'){
+      const history=await response.clone().json();
+      const timestamp='2026-11-09T14:33:00Z';
+      history.candles.push({timestamp,open:9,high:14,low:8,close:13,volume:100});
+      history.status.push({timestamp,interval_ended:false,coverage_complete:true});
+      return new Response(JSON.stringify(history),{status:response.status,headers:response.headers});
+    }
+    return response;
+  }`)
+  await clickButton('Latest · UTC')
+  await waitText('[data-testid="detail-close"]','13')
+  await waitText('[data-testid="decision-readiness"]','2026-11-09T14:32:00Z')
+  await waitFor(()=>evaluate(`!document.querySelector('[data-testid="ask-about-chart"]').disabled`),'analysis enabled during forming candle')
+  assert.equal(await evaluate(`document.querySelector('[aria-label="Inspect candle by UTC timestamp"]').value`),'2026-11-09T14:33:00Z')
+  await clickButton('Ask about chart')
+  await waitText('[data-testid="decision-answer-action"]','wait',30000)
+  await waitText('[data-testid="decision-cutoff"]','2026-11-09T14:32:00Z')
+  assert.equal(harness.requests.length,2)
+  assert.ok(harness.requests.every(r=>r.cutoff==='2026-11-09T14:32:00Z' && r.candleCount===3),'forming bar excluded from both role requests')
+  await fill('[aria-label="Chat message"]','Assess the chart currently on screen.')
+  await clickButton('Send')
+  await waitFor(()=>evaluate(`document.querySelectorAll('[data-testid="chat-assistant-message"]').length===1`),'chat assessment during forming candle',30000)
+  await waitText('[data-testid="chat-assessment-meta"]','Latest completed candle; forming candle excluded')
+  assert.equal(harness.requests.length,4,'Chat assessment completes both roles without stale-selection rejection')
+  assert.ok(harness.requests.every(r=>r.cutoff==='2026-11-09T14:32:00Z'))
+  const stored=JSON.parse(await runPython(['-c',`import sqlite3,json,sys; c=sqlite3.connect(sys.argv[1]); print(json.dumps([json.loads(r[0]) for r in c.execute('SELECT s.snapshot_json FROM decision_records d JOIN decision_snapshots s USING(snapshot_id)')]))`,database]))
+  assert.equal(stored.length,2)
+  assert.ok(stored.every(s=>s.cutoff==='2026-11-09T14:32:00Z' && s.candles.length===3 && s.candles.every(c=>c.timestamp<=s.cutoff)))
+  const account=await state()
+  assert.deepEqual([account.shares,account.orders,account.fills],[0,0,0])
+  const bot=await evaluate(`fetch('/api/strategy-bot').then(r=>r.json())`)
+  assert.equal(bot.running,false)
+  const directory=path.join(evidenceRoot,`forming-analysis-${Date.now()}`)
+  await fs.mkdir(directory,{recursive:true})
+  await fs.writeFile(path.join(directory,'observed.json'),JSON.stringify({provenance:'Constructed forming-bar frontend history response over isolated CSV/SQLite and deterministic providers; not live Yahoo evidence',selected:'2026-11-09T14:33:00Z',cutoff:stored[0].cutoff,assessments:stored.length,roleCalls:harness.requests.length,orders:account.orders,fills:account.fills,botRunning:bot.running},null,2))
+  log(`PASS forming-candle analysis: Ask about chart and Chat use completed 14:32 evidence while 14:33 remains selected; persisted cutoffs match, four role calls, zero orders/fills and stopped bot. Evidence: ${directory}`)
 }
 
 async function chartAnalysisChecks(harness) {

@@ -1,3 +1,12 @@
+// Analysis may use earlier completed evidence while the inspected bar is forming.
+// Never choose a later candle or substitute for an ended but incomplete bar.
+export function selectAnalysisCandle({ selected, candles, status }) {
+  if (!selected || status[selected.timestamp]?.interval_ended !== false) return selected
+  return candles.filter(candle => candle.timestamp < selected.timestamp
+    && status[candle.timestamp]?.interval_ended && status[candle.timestamp]?.coverage_complete)
+    .reduce((latest, candle) => !latest || candle.timestamp > latest.timestamp ? candle : latest, null)
+}
+
 // Read readiness from the server-calculated SMA points; never calculate an SMA here.
 export function decisionReadiness({ instances, config, cutoff, completion, loading, symbol, timeframe }) {
   const blocked = (reason, message) => ({ ready: false, reason, message })

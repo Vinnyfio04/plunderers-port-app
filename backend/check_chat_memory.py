@@ -4,7 +4,7 @@ import os
 from unittest.mock import patch
 from uuid import uuid4
 
-from backend.chat_agent import TestChatModel, conversations, run_chat
+from backend.chat_agent import RESPONSE_INSTRUCTIONS, TestChatModel, conversations, run_chat
 
 
 async def check():
@@ -38,11 +38,14 @@ async def check():
         assert failure['assessment']['status'] == 'error'
         compared = await turn('AAA', 'live', 'later')
         assert compared['assessment']['previous_assessment']['snapshot_id'] == first['assessment']['snapshot_id']
-        assert first['assessment']['snapshot_id'] in observed[-1], 'agent receives the earlier tool result'
+        selector_instructions = [item for item in observed if item != RESPONSE_INSTRUCTIONS]
+        assert first['assessment']['snapshot_id'] in selector_instructions[-1], 'agent receives the earlier tool result'
         assert 'earlier' in compared['response'] and 'later' in compared['response']
         fresh = await turn('AAA', 'live', 'later', chat_id=str(uuid4()))
         assert fresh['assessment']['previous_assessment'] is None
     conversations.clear()
+    from backend.check_chat_language import check as verify_language
+    await verify_language()
     print('PASS SDK conversation memory: full prior tool result reaches agent; ticker/mode/New chat isolation; rules and failure preserve earlier result.')
 
 

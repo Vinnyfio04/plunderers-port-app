@@ -1,0 +1,31 @@
+{
+  "provenance": "Constructed offline session metadata; unchanged fixture candle data; no actual Yahoo/session observation.",
+  "observed": [
+    {
+      "session": "closed",
+      "text": "Market Closed",
+      "color": "rgb(160, 32, 32)",
+      "beside_title": true,
+      "main_notices": 0,
+      "details_notices": 2
+    },
+    {
+      "session": "open",
+      "text": "Market Open",
+      "color": "rgb(23, 99, 52)",
+      "beside_title": true,
+      "main_notices": 0,
+      "details_notices": 2
+    },
+    {
+      "session": null,
+      "text": null,
+      "color": null,
+      "beside_title": true,
+      "main_notices": 0,
+      "details_notices": 2
+    }
+  ],
+  "mobile_no_overflow": true,
+  "chart_preserved": true
+}

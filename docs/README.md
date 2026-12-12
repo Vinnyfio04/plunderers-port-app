@@ -7,7 +7,7 @@ Reviewed December 5, 2026 against application baseline `3ee9219`, containing fea
 - [Architecture and data flow](design-pipeline.md): backend ownership, central schema 7, market audit, Strategy execution and assistant boundaries.
 - [SMA strategy and backtesting](strategy-workstation.md): signal definitions, three account types, causal execution and interpretation.
 - [Decision API](decision-api.md): frozen evidence, persistent Strategy account, advisory assessments and the separate bot permission boundary.
-- [Automatic paper bot](paper-bot.md): Indicators → Paper trading bot, Start/Stop, checked fills, outcomes and deterministic demonstration.
+- [Automatic paper bot](paper-bot.md): Paper trading → Paper trading bot, Start/Stop, checked fills, outcomes and deterministic demonstration.
 - [AI-assisted interaction](ai-assisted-interaction.md): grounded Chat, chart vision, voice context and actual two-way Live API speech evidence.
 - [Manual paper trading](paper-trading.md): private $100,000 page account, transactions, average entry and refresh reset.
 - [Chart history ranges](history-windows.md): configured horizons, bounded paging/cache and provenance.
@@ -17,7 +17,7 @@ Reviewed December 5, 2026 against application baseline `3ee9219`, containing fea
 - [Student report](../report.md): student-reviewed summary of completed work, limitations, design choices, development checks and the supplied video. The later report-edit requests supersede prompt 102's original no-edit restriction.
 - [Standing agent instructions](../AGENTS.md): unchanged scope/dependency/data/verification policy.
 
-Current navigation: Indicators contains Indicator setup (SMA grid then crossover strategy), Decision analysis and Paper trading bot. Market details contains Inspect candle, Feed status and Backtesting. Paper trading is the separate private manual account. Chat's composer has microphone, question suggestions and Send; voice options open before explicit Start.
+Current navigation: Indicators contains Indicator setup (SMA grid then crossover strategy) and Decision analysis. Market details contains Inspect candle, Feed status and Backtesting. Paper trading contains Manual trading (the private page account) and Paper trading bot (the separate persistent Strategy account). Chat's composer has microphone, question suggestions and Send; voice options open before explicit Start.
 
 Published main passed [Actions run 47589915688](https://github.com/Vinnyfio04/plunderers-port-app/actions/runs/47589915688), including the complete offline check command and artifact upload, verified December 5. The real two-way Live API check passed with synthetic microphone input; physical microphone/speaker testing remains unverified. The regular-session Yahoo source-to-SQLite/backend/WebSocket/visible-chart gate remains open. No live brokerage execution is implemented.
 

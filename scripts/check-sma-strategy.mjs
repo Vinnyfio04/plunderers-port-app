@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { evaluateSmaStrategy } from '../frontend/src/smaStrategy.js'
+import { evaluateSmaStrategy, updateStrategyOverlay } from '../frontend/src/smaStrategy.js'
 
 const times = ['14:30','14:31','14:32','14:33'].map((time) => `2026-11-09T${time}:00Z`)
 const candles = [10,12,9,13].map((close,i) => ({timestamp:times[i],close}))
@@ -60,4 +60,39 @@ test('missing, unavailable and mismatched server signals cannot become an action
 })
 test('missing account cannot make a preview order actionable',()=>{
   assert.equal(run({account:null}).available,false)
+})
+
+const context = 'live|AAPL|1m'
+const overlay = (previous, overrides={}) => {
+  const input = {context, config:{...config,context}, signals, ...overrides}
+  return updateStrategyOverlay(previous,{...input,preview:run(input)})
+}
+
+test('same-chart refresh preserves verified arrows without preserving an actionable preview',()=>{
+  const verified = overlay(null)
+  assert.equal(verified.markers.length,2)
+  for (const pending of [null,{error:'Temporary calculation failure'},{...signals,fast_id:99}]) {
+    assert.deepEqual(run({signals:pending}).markers,[],'old direct marker binding would clear the chart')
+    assert.deepEqual(overlay(verified,{signals:pending}),verified)
+    assert.equal(run({signals:pending}).available,false)
+    assert.equal(run({signals:pending}).action,null,'visual history cannot authorize an order')
+  }
+})
+
+test('fresh calculations replace retained arrows, including corrected history with no crossovers',()=>{
+  const verified = overlay(null)
+  const corrected = {...signals,points:signals.points.map(point=>({...point,signal:'none'}))}
+  assert.deepEqual(overlay(verified,{signals:corrected}).markers,[])
+  assert.equal(overlay(verified,{signals:{...signals,points:signals.points.slice(0,3)}}).markers.length,1)
+})
+
+test('retained arrows cannot cross chart, pair, quantity, window or deletion boundaries',()=>{
+  const verified = overlay(null)
+  for (const overrides of [
+    {context:'live|MSFT|1m'}, {context:'live|AAPL|5m'}, {context:'replay|AAPL|1m'},
+    {config:null}, {config:{...config,context,quantity:'3'},signals:null},
+    {config:{...config,context,fastId:'2',slowId:'3'},signals:null},
+    {instances:instances.map(item=>item.indicator_id===2 ? {...item,settings:{window:3}} : item),signals:null},
+    {instances:instances.filter(item=>item.indicator_id!==1)},
+  ]) assert.deepEqual(overlay(verified,overrides).markers,[])
 })

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { decisionReadiness, decisionErrorMessage } from '../frontend/src/decisionReadiness.js'
+import { decisionReadiness, decisionErrorMessage, selectAnalysisCandle } from '../frontend/src/decisionReadiness.js'
 
 const point = (timestamp,value) => ({timestamp,value})
 const indicator = (id,window,extra={}) => ({indicator_id:id,name:`SMA ${window}`,symbol:'AAPL',timeframe:'1m',type:'sma',
@@ -32,4 +32,18 @@ test('renders structured setup errors instead of object strings or Missing cards
   assert.equal(decisionErrorMessage({detail:{code:'decision_setup_required',message:'Add two SMAs.'}},'fallback'),'Add two SMAs.')
   assert.equal(decisionErrorMessage({detail:'Expired snapshot.'},'fallback'),'Expired snapshot.')
   assert.equal(decisionErrorMessage({},'fallback'),'fallback')
+})
+
+test('forming selection uses the latest earlier fully completed candle, without future evidence',()=>{
+  const candles=['01','02','03','04','05'].map(timestamp=>({timestamp}))
+  const status=Object.fromEntries(candles.map(c=>[c.timestamp,{interval_ended:true,coverage_complete:true}]))
+  status['03'].coverage_complete=false
+  status['04'].interval_ended=false
+  const choose=extra=>selectAnalysisCandle({selected:candles[3],candles:[...candles].reverse(),status,...extra})
+  assert.equal(choose().timestamp,'02','skip earlier partial candle and never choose future 05')
+  assert.equal(choose({selected:candles[1]}),candles[1],'explicit completed selection stays selected')
+  assert.equal(choose({selected:candles[2]}),candles[2],'ended partial selection stays blocked by readiness')
+  assert.equal(choose({selected:null}),null)
+  assert.equal(choose({candles:[candles[3],candles[4]]}),null,'no earlier completed evidence cannot enable analysis')
+  assert.equal(choose({status:{}}),candles[3],'unknown status is never promoted to completed')
 })
