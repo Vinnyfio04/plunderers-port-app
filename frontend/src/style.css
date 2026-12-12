@@ -365,6 +365,7 @@ h1, h2, h3, h4, p { margin-top: 0; }
 .chat-message-assistant { margin-right: .5rem; }
 .chat-message > strong { color: #526071; font-size: .67rem; letter-spacing: .04em; text-transform: uppercase; }
 .chat-message > p { margin: .3rem 0 0; font-size: .74rem; line-height: 1.5; }
+.chat-answer { white-space: pre-wrap; }
 .chat-context { color: #2456bb; font-weight: 700; }
 .chat-tool-record { margin-top: .5rem; border-top: 1px solid #e0e5eb; }
 .chat-tool-record summary { padding: .45rem 0 .15rem; color: #45566e; font-size: .7rem; font-weight: 750; cursor: pointer; }
@@ -1028,7 +1029,8 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
   color: #392311; font: 700 .85rem/1.3 Georgia, Cambria, serif;
 }
 .workspace-tabs button[aria-selected="true"] { border-color: #68401d; background: #edc473; box-shadow: inset 0 -3px #68401d; }
-.workspace-tabs[aria-label="Indicator tools"], .workspace-tabs[aria-label="Market details tools"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.workspace-tabs[aria-label="Indicator tools"], .workspace-tabs[aria-label="Paper trading tools"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.workspace-tabs[aria-label="Market details tools"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .workspace-panel .indicator-setup-content > .strategy-panel { margin-top: .65rem; padding-top: .9rem; border-top: 1px solid var(--map-rule); }
 .workspace-view { min-width: 0; }
 .workspace-panel .indicator-dock { padding: 0; border: 0; background: transparent; }
@@ -1083,7 +1085,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 .workspace-panel .decision-heading, .workspace-panel .backtest-heading { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; align-items: start; }
 .workspace-panel .decision-heading > button, .workspace-panel .backtest-heading > button { width: 100%; min-height: 44px; }
 .workspace-panel .strategy-form, .workspace-panel .backtest-form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
-.workspace-panel .strategy-form label:nth-child(3), .workspace-panel .strategy-form > button,
+.workspace-panel .strategy-form label:nth-child(3), .workspace-panel .strategy-form > .error, .workspace-panel .strategy-form > button,
 .workspace-panel .backtest-form label:nth-child(3), .workspace-panel .backtest-form label:nth-child(4),
 .workspace-panel .backtest-form label:nth-child(5), .workspace-panel .backtest-form > button { grid-column: 1 / -1; }
 .workspace-panel .strategy-form label, .workspace-panel .backtest-form label { min-width: 0; }

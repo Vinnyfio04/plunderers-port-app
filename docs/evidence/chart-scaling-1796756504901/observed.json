@@ -1,0 +1,94 @@
+{
+  "provenance": "Constructed chart-only bars; actual browser/native chart gestures; no Yahoo/model/account mutation.",
+  "narrow": {
+    "price": {
+      "from": 99.99,
+      "to": 100.02000000000001
+    },
+    "logical": {
+      "from": -1,
+      "to": 59
+    },
+    "auto": true,
+    "width": 940,
+    "span": 60
+  },
+  "broad": {
+    "price": {
+      "from": 99.99,
+      "to": 150.01
+    },
+    "logical": {
+      "from": 0,
+      "to": 60
+    },
+    "auto": true,
+    "width": 940,
+    "span": 60
+  },
+  "wheelOut": {
+    "price": {
+      "from": 79.99028237141111,
+      "to": 120.0099576754299
+    },
+    "logical": {
+      "from": 1240,
+      "to": 2999
+    },
+    "auto": true,
+    "width": 940,
+    "span": 1759
+  },
+  "fit": {
+    "price": {
+      "from": 79.99019586898592,
+      "to": 120.0099576754299
+    },
+    "logical": {
+      "from": -1,
+      "to": 2999
+    },
+    "auto": true,
+    "width": 940,
+    "span": 3000
+  },
+  "manual": {
+    "price": {
+      "from": 69.46975375372725,
+      "to": 130.5303997906886
+    },
+    "logical": {
+      "from": 0,
+      "to": 2999
+    },
+    "auto": false,
+    "width": 940,
+    "span": 2999
+  },
+  "afterManualCapture": {
+    "price": {
+      "from": 69.46975375372725,
+      "to": 130.5303997906886
+    },
+    "logical": {
+      "from": 0,
+      "to": 2999
+    },
+    "auto": false,
+    "width": 940,
+    "span": 2999
+  },
+  "mobile": {
+    "price": {
+      "from": 79.99019586898592,
+      "to": 120.0099576754299
+    },
+    "logical": {
+      "from": -1,
+      "to": 2999
+    },
+    "auto": true,
+    "width": 338,
+    "span": 3000
+  }
+}

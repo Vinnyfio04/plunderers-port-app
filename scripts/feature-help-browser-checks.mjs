@@ -33,7 +33,7 @@ export async function featureHelpChecks({evaluate,pageCdp,fill,clickButton,waitF
     ['Decision analysis','decision-analysis','Ordinary assessments are advisory'],
     ['Paper trading bot','paper-bot','Start paper bot authorizes'],
     ['Backtesting','backtesting','Use loaded chart range'],
-    ['Paper trading','paper-trading','resets on refresh'],
+    ['Manual trading','paper-trading','resets on refresh'],
     ['Inspect candle','inspect-candle','Unknown volume'],
     ['Feed status','feed-status','does not prove a fresh market observation'],
     ['Chat','chat','New chat starts separate'],
@@ -120,12 +120,12 @@ export async function featureHelpChecks({evaluate,pageCdp,fill,clickButton,waitF
   assert.equal(await evaluate(`(()=>{const r=document.querySelector('#chat-question-suggestions').getBoundingClientRect(),p=document.querySelector('#workspace-panel').getBoundingClientRect();return r.left>=p.left&&r.right<=p.right})()`),true,'mobile question menu fits Chat panel')
   await tap('[data-testid="chat-suggestions-toggle"]')
   await fs.writeFile(path.join(directory,'chat-mobile-clean.png'),Buffer.from((await pageCdp.send('Page.captureScreenshot',{format:'png'})).data,'base64'))
-  for(const tab of ['Indicator setup','Decision analysis','Paper trading bot','Backtesting','Paper trading','Inspect candle','Feed status','Chat']) {
+  for(const tab of ['Indicator setup','Decision analysis','Paper trading bot','Backtesting','Manual trading','Inspect candle','Feed status','Chat']) {
     await show(tab)
     await settle()
     assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),true,`${tab} mobile has no horizontal overflow`)
   }
-  await clickButton('Paper trading')
+  await clickButton('Manual trading')
   await tap('[data-feature-help="paper-trading"] .feature-info-toggle')
   await waitText('#feature-help-paper-trading','resets on refresh')
   assert.ok(await evaluate('document.querySelector("[data-feature-help=paper-trading] button").getBoundingClientRect().height>=44'))

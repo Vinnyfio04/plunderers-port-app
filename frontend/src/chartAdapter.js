@@ -35,7 +35,7 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
     autoSize: true,
     height: 500,
     layout: {
-      attributionLogo: true,
+      attributionLogo: false,
       background: { type: ColorType.Solid, color: 'rgba(8, 47, 54, 0.1)' },
       textColor: '#fff1c9',
       fontFamily: 'Georgia, Cambria, "Times New Roman", serif',
@@ -124,9 +124,12 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
   let strategyMarkers = []
   let strategyMarkerKey = '[]'
   const markerPlugin = createSeriesMarkers(candleSeries, [])
+  container.dataset.strategyMarkerCount = '0'
   const applyStrategyMarkers = () => {
     const visible = new Set(candleSeries.data().map((point) => point.time))
-    markerPlugin.setMarkers(strategyMarkers.filter((item) => visible.has(item.time)))
+    const markers = strategyMarkers.filter((item) => visible.has(item.time))
+    markerPlugin.setMarkers(markers)
+    container.dataset.strategyMarkerCount = String(markers.length)
   }
 
   const handleChartWheel = (event) => {
@@ -419,6 +422,7 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
         // This preview pair is independent of the existing reviewed-analysis pair.
         rightPriceScale.setAutoScale(true)
         markerPlugin.setMarkers([])
+        container.dataset.strategyMarkerCount = '0'
         applyCandleData(frozenCandles)
         applyIndicatorData(frozenIndicators, cutoffTime)
         chart.timeScale().fitContent()
@@ -455,6 +459,7 @@ export function createCandleChart(container, candles, onInspect, onLoadOlder = (
       delete container.dataset.chartVisiblePriceRange
       delete container.dataset.chartAutoPrice
       delete container.dataset.chartVisibleLogicalRange
+      delete container.dataset.strategyMarkerCount
       chart.remove()
     },
   }

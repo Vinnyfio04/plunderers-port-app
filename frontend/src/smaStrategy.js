@@ -1,3 +1,17 @@
+// A chart overlay can retain verified historical markers while a fresh request
+// is pending. It never supplies evidence to the account-action policy below.
+export function updateStrategyOverlay(previous, { context, config, preview, signals }) {
+  if (!config || config.context !== context || !preview.fast) return { key: null, markers: [] }
+  const key = JSON.stringify([context, String(config.fastId), String(config.slowId),
+    preview.fastWindow, preview.slowWindow, preview.quantity])
+  const current = previous?.key === key ? previous : { key, markers: [] }
+  const verified = signals && !signals.error && Array.isArray(signals.points)
+    && String(signals.fast_id) === String(config.fastId)
+    && String(signals.slow_id) === String(config.slowId)
+    && signals.quantity === preview.quantity
+  return verified ? { key, markers: preview.markers } : current
+}
+
 // Account-action display only; SMA values and crossover signals are Python outputs.
 export function evaluateSmaStrategy({ config, instances, signals, cutoff, account }) {
   const unavailable = (reason) => ({ available: false, reason, markers: [], action: null })

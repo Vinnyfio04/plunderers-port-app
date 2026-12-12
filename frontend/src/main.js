@@ -1,12 +1,13 @@
 import { computed, createApp, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { evaluateSmaStrategy } from './smaStrategy.js'
+import { evaluateSmaStrategy, updateStrategyOverlay } from './smaStrategy.js'
 import { createCandleChart } from './chartAdapter.js'
 import { createHistoryCache, INITIAL_HISTORY_BARS } from './historyCache.js'
 import BacktestPanel from './BacktestPanel.js'
 import FeatureHelp from './FeatureHelp.js'
+import { plainChatText } from './chatText.js'
 import { newPaperSession, selectedAccount } from './paperSession.js'
-import { decisionReadiness, decisionErrorMessage } from './decisionReadiness.js'
-import { WORKSPACE_MENUS, INDICATOR_TABS, DETAIL_TABS, workspaceIcon } from './workspaceNavigation.js'
+import { decisionReadiness, decisionErrorMessage, selectAnalysisCandle } from './decisionReadiness.js'
+import { WORKSPACE_MENUS, INDICATOR_TABS, PAPER_TABS, DETAIL_TABS, workspaceIcon } from './workspaceNavigation.js'
 import brandLogo from './assets/treasure-map.png'
 import './style.css'
 
@@ -93,6 +94,7 @@ createApp({
     const chartContainer = ref(null)
     const activeWorkspace = ref(null)
     const indicatorTab = ref('setup')
+    const paperTab = ref('manual')
     const detailTab = ref('candle')
     const workspacePanel = ref(null)
     let chatLayoutFrame = null
@@ -112,6 +114,7 @@ createApp({
       const generation = ++workspaceLayoutGeneration
       activeWorkspace.value = menu
       if (menu === 'indicators' && tab) indicatorTab.value = tab
+      if (menu === 'paper' && tab) paperTab.value = tab
       if (menu === 'details' && tab) detailTab.value = tab
       nextTick(() => {
         requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -167,6 +170,7 @@ createApp({
     const strategyConfig = ref(null)
     const strategyError = ref('')
     const strategySignals = ref(null)
+    const strategyOverlay = ref({ key: null, markers: [] })
     let strategyTimer = null
     let strategyAbort = null
     let strategyGeneration = 0
@@ -314,7 +318,13 @@ createApp({
       signals: strategySignals.value,
       cutoff: selectedCandle.value?.timestamp, account: paperAccount.value,
     }))
-    watch(strategyPreview, (preview) => chartAdapter?.setStrategyMarkers(preview.markers), { flush: 'post' })
+    watch([strategyPreview, strategySignals, strategyConfig, mode, symbol, timeframe], () => {
+      strategyOverlay.value = updateStrategyOverlay(strategyOverlay.value, {
+        context: strategyContext(), config: strategyConfig.value,
+        preview: strategyPreview.value, signals: strategySignals.value,
+      })
+      chartAdapter?.setStrategyMarkers(strategyOverlay.value.markers)
+    }, { flush: 'post' })
     watch([strategyConfig, candles, candleStatusByTime, indicators, mode, symbol, timeframe, chartContextLoading], () => {
       const generation = ++strategyGeneration
       strategySignals.value = null
@@ -466,6 +476,10 @@ createApp({
       chartAdapter?.updateCandle(candle)
     }
 
+    const analysisCandle = computed(() => selectAnalysisCandle({
+      selected: selectedCandle.value, candles: candles.value, status: candleStatusByTime.value,
+    }))
+
     const captureChartContext = async (selected, purpose = 'decision') => {
       if (chartContextLoading.value) throw new Error('Chart settings are loading. Wait for the indicator panel, then retry.')
       if (!selected) throw new Error('Select a candle before asking about the chart.')
@@ -556,7 +570,7 @@ createApp({
       }
     }
 
-    const askAboutChart = () => analyzeCandle(selectedCandle.value)
+    const askAboutChart = () => analyzeCandle(analysisCandle.value)
 
     const latestBotCandle = () => candles.value.filter(candle => {
       const flags = candleStatusByTime.value[candle.timestamp]
@@ -674,8 +688,10 @@ createApp({
       chatMessages.value = [...chatMessages.value, { id: userId, role: 'user', text: message, tools: [] }]
       chatLoading.value = true
       try {
-        const canCapture = !chartContextLoading.value && selectedCandle.value && candleStatusByTime.value[selectedCandle.value.timestamp]?.interval_ended
-        const capture = canCapture ? await captureChartContext(selectedCandle.value, 'chat_context') : null
+        const target = analysisCandle.value
+        const usingCompletedCandle = target && target.timestamp !== selectedCandle.value?.timestamp
+        const canCapture = !chartContextLoading.value && target && candleStatusByTime.value[target.timestamp]?.interval_ended
+        const capture = canCapture ? await captureChartContext(target, 'chat_context') : null
         const response = await fetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -705,7 +721,7 @@ createApp({
         if (generation !== chatGeneration || contextGeneration !== requestGeneration
             || symbol.value !== selection.symbol || timeframe.value !== selection.timeframe
             || mode.value !== dataMode || payload.conversation_id !== conversationId
-            || (capture && (selectedCandle.value?.timestamp !== capture.frozenCutoff || !sameCandles
+            || (capture && (analysisCandle.value?.timestamp !== capture.frozenCutoff || !sameCandles
             || capture.indicatorVersion !== indicatorMutationVersion))) {
           chatError.value = 'A delayed assistant response was discarded because the visible chart changed.'
           return
@@ -738,6 +754,7 @@ createApp({
             ticker: selection.symbol,
             dataMode,
             chartTime: capture?.frozenCutoff ?? 'No completed chart captured',
+            usingCompletedCandle: Boolean(capture && usingCompletedCandle),
             snapshotId: capture?.snapshot.snapshot_id ?? null,
           },
         }]
@@ -1549,7 +1566,7 @@ createApp({
       const decisionReady = decisionReadiness({instances: indicators.value,
         symbol: symbol.value, timeframe: timeframe.value,
         config: strategyConfig.value?.context === strategyContext() ? strategyConfig.value : null,
-        cutoff: selected?.timestamp, completion: selected ? candleStatusByTime.value[selected.timestamp] : null,
+        cutoff: analysisCandle.value?.timestamp, completion: analysisCandle.value ? candleStatusByTime.value[analysisCandle.value.timestamp] : null,
         loading: chartContextLoading.value})
       const selectedVoiceDecision = savedDecisions.value.find(
         (item) => item.decision_id === voiceDecisionId.value,
@@ -1594,6 +1611,18 @@ createApp({
           h('p', 'Choose two saved SMAs from the moving-average grid above. Fast must be shorter than slow. Enter whole shares and click Apply strategy preview to use that pair and entry size.'),
           h('p', 'Upward crossing supports entering while flat; downward crossing supports closing an existing position. Otherwise hold or wait. The chart arrows are crossover signals, not fills.'),
           h('p', 'This is a preview only and places no orders. Python calculates from completed, fully covered candles. The preview uses your current private page account, even for an older candle; it does not reconstruct a historical account. Pair selection is local, saved SMA lengths persist, and chart assessments use the applied pair.'),
+          h('p', { 'data-testid': 'strategy-pair' }, preview.fast
+            ? `Selected pair: ${preview.fast} (${preview.fastWindow}) / ${preview.slow} (${preview.slowWindow}); entry size ${preview.quantity}.`
+            : 'No valid strategy pair selected for this chart.'),
+          h('p', { 'data-testid': 'strategy-signal' }, preview.available
+            ? `${symbol.value} ${timeframe.value} · ${preview.chartTime} · crossover ${preview.signal} · fast ${preview.fastValue} / slow ${preview.slowValue}`
+            : 'Crossover unavailable for this candle.'),
+          h('p', { 'data-testid': 'strategy-action' }, preview.available
+            ? `Strategy preview: ${preview.action}${preview.actionQuantity ? ` ${preview.actionQuantity} shares` : ''}. ${preview.reason}` : preview.reason),
+          h('p', { 'data-testid': 'strategy-markers' }, `Chart crossover markers: ${strategyOverlay.value.markers.length}${strategyOverlay.value.markers.length && !strategySignals.value?.points ? ' · Last verified markers; current signals are refreshing or unavailable.' : ''}`),
+          h('p', paperAccount.value
+            ? `Page account: cash ${formatMoney(paperAccount.value.cash)} · ${paperAccount.value.shares} shares`
+            : 'The page account starts with $100,000.'),
         ]),
         h('form', { class: 'strategy-form', onSubmit: applyStrategy }, [
           ...[['fastId', 'Fast SMA'], ['slowId', 'Slow SMA']].map(([key, label]) => h('label', [
@@ -1607,21 +1636,9 @@ createApp({
           h('label', [ 'Order size (whole shares)', h('input', { 'aria-label': 'Strategy order size',
             type: 'number', min: '1', step: '1', value: strategyDraft.value.quantity,
             onInput: (event) => { strategyDraft.value = { ...strategyDraft.value, quantity: event.target.value } } }) ]),
+          strategyError.value ? h('p', { class: 'error', role: 'alert', 'data-testid': 'strategy-error' }, strategyError.value) : null,
           h('button', { class: 'replay-button', type: 'submit', disabled: chartContextLoading.value }, 'Apply strategy preview'),
         ]),
-        strategyError.value ? h('p', { class: 'error', role: 'alert', 'data-testid': 'strategy-error' }, strategyError.value) : null,
-        h('p', { 'data-testid': 'strategy-pair' }, preview.fast
-          ? `Selected pair: ${preview.fast} (${preview.fastWindow}) / ${preview.slow} (${preview.slowWindow}); entry size ${preview.quantity}.`
-          : 'No valid strategy pair selected for this chart.'),
-        h('p', { 'data-testid': 'strategy-signal' }, preview.available
-          ? `${symbol.value} ${timeframe.value} · ${preview.chartTime} · crossover ${preview.signal} · fast ${preview.fastValue} / slow ${preview.slowValue}`
-          : 'Crossover unavailable for this candle.'),
-        h('p', { 'data-testid': 'strategy-action' }, preview.available
-          ? `Strategy preview: ${preview.action}${preview.actionQuantity ? ` ${preview.actionQuantity} shares` : ''}. ${preview.reason}` : preview.reason),
-        h('p', { 'data-testid': 'strategy-markers' }, `Chart crossover markers: ${preview.markers.length}`),
-        h('p', paperAccount.value
-          ? `Page account: cash ${formatMoney(paperAccount.value.cash)} · ${paperAccount.value.shares} shares`
-          : 'The page account starts with $100,000.'),
       ])
 
       const account = paperAccount.value
@@ -1739,7 +1756,7 @@ createApp({
       }, [
         h('div', { class: 'decision-heading' }, [
           h(FeatureHelp, { helpId: 'decision-analysis', title: 'Decision analysis', headingId: 'decision-title' }, () => [
-            h('p', 'Select a completed, fully covered candle and click Ask about chart. Up to 200 completed candles, the matching frozen image and SMA evidence go to an analyst and a separate reviewer. Python checks the proposal against the crossover, account and evidence.'),
+            h('p', 'Click Ask about chart to analyze the selected completed candle. If your selected candle is still forming, analysis uses the latest fully completed candle before it and shows that cutoff. Up to 200 completed candles, the matching frozen image and SMA evidence go to an analyst and a separate reviewer. Python checks the proposal against the crossover, account and evidence.'),
             h('p', 'Ordinary assessments are advisory and never place a trade. The first assessment creates a persistent Strategy paper account at $100,000. Its actual cash and holdings are sent to the model and saved with the evidence; your private manual page account and entry line are excluded.'),
             h('p', `Entry limits: ${strategyAccount.value?.max_order_shares ?? 100} shares per entry and ${strategyAccount.value?.max_position_shares ?? 1000} per position. The applied SMA strategy supplies the entry quantity; otherwise use Decision entry shares. Missing setup and warm-up are explained before model requests.`),
             h('p', 'Reset strategy account restores only that account, stops its bot and retains old evidence. Recover last request checks an uncertain saved request without duplicating model calls. Model confidence is not the probability of profit; stored prices are not executable bid/ask quotes.'),
@@ -1753,6 +1770,8 @@ createApp({
           }, decisionLoading.value ? 'Analyzing…' : 'Ask about chart'),
         ]),
         h('div', { 'data-testid': 'decision-readiness', role: 'status' }, [
+          analysisCandle.value && analysisCandle.value.timestamp !== selected?.timestamp
+            ? h('p', `The selected candle is still forming. Analysis uses the latest fully completed candle at ${analysisCandle.value.timestamp} UTC; the forming candle is excluded.`) : null,
           h('p', decisionReady.ready ? decisionReady.message : `Analysis not run. ${decisionReady.message}`),
           !decisionReady.ready ? h('button', { type: 'button', class: 'secondary-button',
             onClick: () => { openWorkspace('indicators','setup');
@@ -1906,7 +1925,7 @@ createApp({
       }, [
         h('div', { class: 'chat-heading' }, [
           h(FeatureHelp, { helpId: 'chat', title: 'Decision assistant', label: 'Chat', headingId: 'chat-title' }, () => [
-            h('p', 'Type a question and Send. Ask about source age/status, Strategy cash and bot outcomes, saved backtests, or strategy rules. Explicit chart assessments use the selected completed chart image; general questions remain available without one. Only an assessment request calls the analyst/reviewer pipeline.'),
+            h('p', 'Type a question and Send. Ask about source age/status, Strategy cash and bot outcomes, saved backtests, or strategy rules. Explicit chart assessments use the selected completed chart image, or the latest fully completed candle before a forming selection. The response shows the captured cutoff. General questions remain available without a chart. Only an assessment request calls the analyst/reviewer pipeline.'),
             h('p', 'Responses are advisory and cannot place trades. Tool arguments/results can be expanded in each response. Ask to compare with an earlier assessment in this conversation; New chat starts separate conversation memory. Reload or backend restart also starts fresh conversation memory; saved decisions remain stored.'),
             h('p', 'Your private manual account is excluded from chart captures and provider evidence. Use the microphone button for Live voice options, then choose context and Start voice. Voice explains facts captured at startup and an optional saved decision; it cannot execute or assess a new trade. The question mark offers editable example questions. Enter sends; Shift+Enter adds a line.'),
           ]),
@@ -1920,12 +1939,14 @@ createApp({
             'data-testid': `chat-${message.role}-message`,
           }, [
             h('strong', message.role === 'user' ? 'You' : 'Assistant'),
-            h('p', message.text),
+            h('p', { class: message.role === 'assistant' ? 'chat-answer' : null },
+              message.role === 'assistant' ? plainChatText(message.text) : message.text),
             message.context ? h('p', {
               class: 'chat-context',
               'data-testid': 'chat-assessment-meta',
             }, [
               `Ticker ${message.context.ticker} · ${message.context.dataMode} · chart time ${message.context.chartTime}`,
+              message.context.usingCompletedCandle ? ' · Latest completed candle; forming candle excluded' : '',
               message.assessment?.choice ? ` · choice ${message.assessment.choice}` : '',
               typeof message.assessment?.probability === 'number'
                 ? ` · probability ${(message.assessment.probability * 100).toFixed(0)}%` : '',
@@ -2023,7 +2044,7 @@ createApp({
           : h('p', { class: 'sidebar-note' }, watchlistError.value || 'No recorded symbols yet.'),
       ])
 
-      const workspaceTabs = (menu, tabs, selectedTab) => h('div', { class: 'workspace-tabs', role: 'tablist', 'aria-label': menu === 'indicators' ? 'Indicator tools' : 'Market details tools',
+      const workspaceTabs = (menu, tabs, selectedTab) => h('div', { class: 'workspace-tabs', role: 'tablist', 'aria-label': { indicators: 'Indicator tools', paper: 'Paper trading tools', details: 'Market details tools' }[menu],
         onKeydown: event => {
           if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return
           event.preventDefault()
@@ -2218,9 +2239,12 @@ h('footer', { class: 'attribution' }, [
               workspaceView('indicators','setup',indicatorTab.value,
                 h('div', { class: 'indicator-setup-content' }, [indicatorPanel, strategyPanel]),'indicator-dock','indicator-dock'),
               workspaceView('indicators','decisions',indicatorTab.value,decisionPanel),
-              workspaceView('indicators','bot',indicatorTab.value,paperBotPanel),
             ]),
-            h('section', { hidden: activeWorkspace.value !== 'paper', 'data-workspace-menu': 'paper' }, [paperPanel]),
+            h('section', { hidden: activeWorkspace.value !== 'paper', 'data-workspace-menu': 'paper' }, [
+              workspaceTabs('paper', PAPER_TABS, paperTab.value),
+              workspaceView('paper','manual',paperTab.value,paperPanel),
+              workspaceView('paper','bot',paperTab.value,paperBotPanel),
+            ]),
             h('section', { hidden: activeWorkspace.value !== 'details', 'data-workspace-menu': 'details' }, [
               workspaceTabs('details', DETAIL_TABS, detailTab.value),
               workspaceView('details','candle',detailTab.value,inspectorPanel,'candle-inspector-dock'),

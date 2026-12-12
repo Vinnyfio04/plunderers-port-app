@@ -9,8 +9,9 @@ export const WORKSPACE_MENUS = [
 ]
 export const INDICATOR_TABS = [
   ['setup', 'Indicator setup'],
-  ['decisions', 'Decision analysis'], ['bot', 'Paper trading bot'],
+  ['decisions', 'Decision analysis'],
 ]
+export const PAPER_TABS = [['manual', 'Manual trading'], ['bot', 'Paper trading bot']]
 export const DETAIL_TABS = [['candle', 'Inspect candle'], ['feed', 'Feed status'], ['backtesting', 'Backtesting']]
 
 // Small inline vectors keep the temporary icons replaceable without a package dependency.
